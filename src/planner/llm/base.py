@@ -32,18 +32,51 @@ class CallResult:
     output_tokens: int | None
 
 
+@dataclass(frozen=True)
+class StepPrompt:
+    """What a pipeline step asks, before a model is chosen."""
+
+    system: str
+    user: str
+    max_output_tokens: int
+
+
+@dataclass(frozen=True)
+class StepResult:
+    """A step's answer and what it took."""
+
+    text: str
+    # The configured model id that answered (after any fallback).
+    model_id: str
+    provider_model: str
+    input_tokens: int
+    output_tokens: int
+    # Everything this step paid, failed attempts included.
+    cost_usd: float
+    latency_ms: int
+    cached: bool = False
+
+
 class ProviderError(Exception):
     """A call that did not produce an answer.
 
     retryable says whether trying the same model again could help.
+    may_have_run says whether the provider may have done (and billed) the work,
+    so the ledger knows whether to charge the attempt.
     """
 
     def __init__(
-        self, message: str, *, retryable: bool = False, timed_out: bool = False
+        self,
+        message: str,
+        *,
+        retryable: bool = False,
+        timed_out: bool = False,
+        may_have_run: bool = False,
     ) -> None:
         super().__init__(message)
         self.retryable = retryable
         self.timed_out = timed_out
+        self.may_have_run = may_have_run
 
 
 class Unauthorized(ProviderError):
@@ -62,7 +95,8 @@ class RateLimited(ProviderError):
 
 class ServerBusy(ProviderError):
     def __init__(self, message: str, *, retry_after_s: float | None) -> None:
-        super().__init__(message, retryable=True)
+        # A 5xx can arrive after the model already ran, so count it as billed.
+        super().__init__(message, retryable=True, may_have_run=True)
         self.retry_after_s = retry_after_s
 
 
@@ -84,7 +118,7 @@ async def post_json(
         response = await client.post(url, headers=headers, json=body, timeout=timeout_s)
     except httpx.TimeoutException as exc:
         raise ProviderError(
-            "provider timed out", retryable=True, timed_out=True
+            "provider timed out", retryable=True, timed_out=True, may_have_run=True
         ) from exc
     except httpx.HTTPError as exc:
         raise ProviderError(
@@ -97,9 +131,13 @@ async def post_json(
     try:
         data = response.json()
     except ValueError as exc:
-        raise ProviderError("provider reply is not JSON") from exc
+        raise ProviderError(
+            "provider reply is not JSON", retryable=True, may_have_run=True
+        ) from exc
     if not isinstance(data, dict):
-        raise ProviderError("provider reply is not a JSON object")
+        raise ProviderError(
+            "provider reply is not a JSON object", retryable=True, may_have_run=True
+        )
     return data
 
 

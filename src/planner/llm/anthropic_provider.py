@@ -61,7 +61,9 @@ class MessagesProvider:
             and isinstance(block.get("text"), str)
         )
         if not text.strip():
-            raise ProviderError("provider reply has no text", retryable=True)
+            raise ProviderError(
+                "provider reply has no text", retryable=True, may_have_run=True
+            )
 
         usage = data.get("usage")
         return CallResult(

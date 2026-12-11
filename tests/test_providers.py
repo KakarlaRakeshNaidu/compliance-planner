@@ -314,3 +314,43 @@ async def test_error_message_never_contains_the_key() -> None:
         await call(entry(), handler, key="secret-key")
 
     assert "secret-key" not in str(caught.value)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("handler", "may_have_run"),
+    [
+        (lambda req: httpx.Response(429, text="slow down"), False),
+        (lambda req: httpx.Response(401, text="bad key"), False),
+        (lambda req: httpx.Response(400, text="bad request"), False),
+        (lambda req: httpx.Response(503, text="busy"), True),
+        (lambda req: httpx.Response(200, text="not json"), True),
+        (lambda req: httpx.Response(200, json={"choices": []}), True),
+    ],
+)
+async def test_failures_say_whether_the_provider_may_have_billed(
+    handler: Handler, may_have_run: bool
+) -> None:
+    with pytest.raises(ProviderError) as caught:
+        await call(entry(), handler)
+
+    assert caught.value.may_have_run is may_have_run
+
+
+@pytest.mark.anyio
+async def test_a_timeout_may_have_been_billed_but_a_refused_connection_was_not() -> (
+    None
+):
+    def timeout(req: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=req)
+
+    def refused(req: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=req)
+
+    with pytest.raises(ProviderError) as slow:
+        await call(entry(), timeout)
+    with pytest.raises(ProviderError) as down:
+        await call(entry(), refused)
+
+    assert slow.value.may_have_run is True
+    assert down.value.may_have_run is False

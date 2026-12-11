@@ -54,7 +54,9 @@ class ChatCompletionsProvider:
         )
         text = message.get("content") if isinstance(message, dict) else None
         if not isinstance(text, str) or not text.strip():
-            raise ProviderError("provider reply has no text", retryable=True)
+            raise ProviderError(
+                "provider reply has no text", retryable=True, may_have_run=True
+            )
 
         usage = data.get("usage")
         return CallResult(
