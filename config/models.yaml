@@ -1,0 +1,55 @@
+# Models the service may call. Adding or swapping one is a config change only.
+#
+# price_per_million_tokens is the provider's paid list price, checked
+# 2026-12-11. Free tiers bill nothing, so these prices are what the ledger,
+# the caps and the optimizer all use to compare models and report cost.
+#
+# limits are the provider's published free-tier limits. requests_per_day,
+# tokens_per_day and quota_group are optional; models sharing a quota_group
+# are paced together because one key's quota covers them all.
+
+models:
+  - id: small-fast
+    api: openai
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    model: openai/gpt-oss-20b
+    provider: groq
+    free_tier: true
+    quota_group: groq-key
+    price_per_million_tokens: {input: 0.17, output: 0.36}
+    limits:
+      requests_per_minute: 30
+      tokens_per_minute: 8000
+      requests_per_day: 1000
+      tokens_per_day: 200000
+
+  - id: medium
+    api: openai
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    model: openai/gpt-oss-120b
+    provider: groq
+    free_tier: true
+    quota_group: groq-key
+    price_per_million_tokens: {input: 0.33, output: 0.71}
+    limits:
+      requests_per_minute: 30
+      tokens_per_minute: 8000
+      requests_per_day: 1000
+      tokens_per_day: 200000
+
+  - id: large
+    api: openai
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    model: qwen/qwen3.8-27b
+    provider: groq
+    free_tier: true
+    quota_group: groq-key
+    price_per_million_tokens: {input: 0.80, output: 4.00}
+    limits:
+      requests_per_minute: 30
+      tokens_per_minute: 8000
+      requests_per_day: 1000
+      tokens_per_day: 200000
