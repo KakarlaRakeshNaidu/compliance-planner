@@ -5,8 +5,11 @@
 # the caps and the optimizer all use to compare models and report cost.
 #
 # limits are the provider's published free-tier limits. requests_per_day,
-# tokens_per_day and quota_group are optional; models sharing a quota_group
-# are paced together because one key's quota covers them all.
+# tokens_per_day and quota_group are optional. Give models the same
+# quota_group only when their provider counts one shared allowance; this
+# provider counts each model separately, so these entries leave it out.
+#
+# params are extra request fields sent as-is, here a lower reasoning effort.
 
 models:
   - id: small-fast
@@ -15,8 +18,9 @@ models:
     api_key_env: GROQ_API_KEY
     model: openai/gpt-oss-20b
     provider: groq
+    # Low reasoning effort cut output tokens by about two thirds in a probe.
+    params: {reasoning_effort: low}
     free_tier: true
-    quota_group: groq-key
     price_per_million_tokens: {input: 0.17, output: 0.36}
     limits:
       requests_per_minute: 30
@@ -30,8 +34,8 @@ models:
     api_key_env: GROQ_API_KEY
     model: openai/gpt-oss-120b
     provider: groq
+    params: {reasoning_effort: low}
     free_tier: true
-    quota_group: groq-key
     price_per_million_tokens: {input: 0.33, output: 0.71}
     limits:
       requests_per_minute: 30
@@ -45,8 +49,8 @@ models:
     api_key_env: GROQ_API_KEY
     model: qwen/qwen3.8-27b
     provider: groq
+    params: {reasoning_effort: none}
     free_tier: true
-    quota_group: groq-key
     price_per_million_tokens: {input: 0.80, output: 4.00}
     limits:
       requests_per_minute: 30

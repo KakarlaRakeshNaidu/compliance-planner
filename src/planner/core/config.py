@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 import yaml
@@ -61,6 +61,9 @@ class ModelEntry(BaseModel):
     json_mode: bool = False
     # Models sharing one key's quota are paced together.
     quota_group: str | None = None
+    # Extra request fields sent as-is, e.g. a lower reasoning effort that
+    # cuts hidden reasoning tokens. They can never replace the call's own fields.
+    params: dict[str, Any] = Field(default_factory=dict)
 
     @property
     def provider_name(self) -> str:
