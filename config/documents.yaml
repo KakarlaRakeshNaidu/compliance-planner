@@ -1,0 +1,49 @@
+# Facts about the supplied documents that the files cannot state for themselves.
+#
+# corrections: lines a page prints but its text layer lacks (they are pasted in
+# as pictures). Each was read by hand from the rendered page. The text is put
+# on its own line just before `before`, which must appear exactly once on that
+# page, or ingest stops.
+
+corrections:
+  - document: 03_NSE_2025-05-05_Implementation-Standards.pdf
+    page: 2
+    before: "2. The client may give only one static IP address"
+    insert: "mapped to the API Keys from which they will connect to the broker’s trading platform via API."
+
+  # Without this line the text layer reads as if below-threshold algos need
+  # registration, the opposite of what the page says.
+  - document: 03_NSE_2025-05-05_Implementation-Standards.pdf
+    page: 3
+    before: "require registration with the Exchange and a generic algo ID"
+    insert: "shall also be tagged as ‘Algo’. However, such orders tagged as algos by the client wouldn’t"
+
+  - document: 03_NSE_2025-05-05_Implementation-Standards.pdf
+    page: 3
+    before: "4. The Stock Exchanges may, from time to time"
+    insert: "Section ‘H’ for details)."
+
+  - document: 03_NSE_2025-05-05_Implementation-Standards.pdf
+    page: 4
+    before: "the broker. The broker will then notify the exchange"
+    insert: "If a client desires to make any changes to the algorithm it is the client’s responsibility to inform"
+
+  - document: 03_NSE_2025-05-05_Implementation-Standards.pdf
+    page: 4
+    before: "through third parties /others."
+    insert: "Tech savvy retail investors’ shall also include retail investors who get the Algos developed"
+
+  - document: 03_NSE_2025-05-05_Implementation-Standards.pdf
+    page: 4
+    before: "means) with the algo"
+    insert: "provider to integrate the broker’s trading systems (via API or other"
+
+  - document: 03_NSE_2025-05-05_Implementation-Standards.pdf
+    page: 4
+    before: "systems through the technology services provided by the algo provider."
+    insert: "provider’s technology platform. Clients will have the option to access the broker’s trading"
+
+  - document: 03_NSE_2025-05-05_Implementation-Standards.pdf
+    page: 6
+    before: "servers."
+    insert: "on brokers’ cloud"
