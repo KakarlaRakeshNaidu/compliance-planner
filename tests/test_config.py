@@ -234,6 +234,7 @@ def test_settings_read_from_the_environment() -> None:
             "PER_REQUEST_MAX_USD": "0.02",
             "TOTAL_BUDGET_USD": "1.5",
             "REQUEST_TIMEOUT_S": "30",
+            "CALL_TIMEOUT_S": "12",
             "LOG_LEVEL": "debug",
             "DRAFT_CONTEXT_TOKENS": "1200",
             "MODELS_PATH": "custom/models.yaml",
@@ -243,6 +244,7 @@ def test_settings_read_from_the_environment() -> None:
     assert settings.per_request_max_usd == pytest.approx(0.02)
     assert settings.total_budget_usd == pytest.approx(1.5)
     assert settings.request_timeout_s == pytest.approx(30)
+    assert settings.call_timeout_s == pytest.approx(12)
     assert settings.log_level == "DEBUG"
     assert settings.draft_context_tokens == 1200
     assert settings.models_path == Path("custom/models.yaml")

@@ -15,6 +15,8 @@ class Settings:
     per_request_max_usd: float = 0.05
     total_budget_usd: float = 5.0
     request_timeout_s: float = 60.0
+    # One provider call; shorter than the request so a hung call leaves time to fall back.
+    call_timeout_s: float = 30.0
     log_level: str = "INFO"
     draft_context_tokens: int = 3500
     models_path: Path = Path("config/models.yaml")
@@ -39,6 +41,7 @@ class Settings:
             request_timeout_s=_positive_float(
                 env, "REQUEST_TIMEOUT_S", cls.request_timeout_s
             ),
+            call_timeout_s=_positive_float(env, "CALL_TIMEOUT_S", cls.call_timeout_s),
             log_level=level,
             draft_context_tokens=int(
                 _positive_float(env, "DRAFT_CONTEXT_TOKENS", cls.draft_context_tokens)
