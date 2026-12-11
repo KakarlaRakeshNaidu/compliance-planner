@@ -21,10 +21,13 @@ class Settings:
     draft_context_tokens: int = 3500
     models_path: Path = Path("config/models.yaml")
     selected_path: Path = Path("config/selected.yaml")
+    raw_path: Path = Path("data/raw")
     documents_path: Path = Path("config/documents.yaml")
     index_path: Path = Path("data/index/corpus.sqlite")
     state_path: Path = Path("data/state/spend.json")
     cache_path: Path = Path(".cache/calls.sqlite")
+    embed_model: str = "BAAI/bge-small-en-v1.5"
+    embed_cache_path: Path = Path(".cache/embed")
 
     @classmethod
     def from_env(cls, env: dict[str, str]) -> Settings:
@@ -48,10 +51,13 @@ class Settings:
             ),
             models_path=_path(env, "MODELS_PATH", cls.models_path),
             selected_path=_path(env, "SELECTED_PATH", cls.selected_path),
+            raw_path=_path(env, "RAW_PATH", cls.raw_path),
             documents_path=_path(env, "DOCUMENTS_PATH", cls.documents_path),
             index_path=_path(env, "INDEX_PATH", cls.index_path),
             state_path=_path(env, "STATE_PATH", cls.state_path),
             cache_path=_path(env, "CACHE_PATH", cls.cache_path),
+            embed_model=env.get("EMBED_MODEL") or cls.embed_model,
+            embed_cache_path=_path(env, "EMBED_CACHE_PATH", cls.embed_cache_path),
         )
 
     def request_cap_usd(self, requested: float | None) -> float:
