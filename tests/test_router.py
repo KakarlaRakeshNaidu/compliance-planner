@@ -445,3 +445,26 @@ def test_peeking_at_the_wait_takes_no_place_in_the_window() -> None:
     assert limiter.wait_s(entry, 100) == 0
     assert limiter.wait_s(entry, 100) == 0
     assert limiter.wait_s(entry, 101) == 60
+
+
+@pytest.mark.anyio
+async def test_time_waiting_for_the_minute_window_is_reported_apart() -> None:
+    clock = FakeClock()
+    a = ScriptedProvider([ok()], clock=clock, takes_s=2.0)
+    entry = model_entry("a", requests_per_minute=1)
+    ledger = Ledger(total_budget_usd=10.0)
+    router = Router(
+        routing([entry], {"draft": ["a"]}),
+        {"a": a},
+        ledger,
+        Limiter(clock=clock, sleep=clock.sleep),
+        clock=clock,
+        sleep=clock.sleep,
+    )
+
+    first = await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
+    second = await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
+
+    assert (first.latency_ms, first.queued_ms) == (2000, 0)
+    # The second call waits for the first one's minute to pass, then runs 2 s.
+    assert (second.latency_ms, second.queued_ms) == (60_000, 58_000)

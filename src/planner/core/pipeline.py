@@ -40,7 +40,8 @@ from planner.core.steps import (
     retry_prompt,
 )
 from planner.docs.retrieve import Passage, Retriever
-from planner.llm.ledger import BudgetExceeded, RequestBudget
+from planner.llm.base import StepResult
+from planner.llm.ledger import NANO, BudgetExceeded, RequestBudget
 from planner.llm.router import AllModelsFailed, DeadlineExceeded, Router
 from planner.verify.citations import Problem, Verdict, Verifier
 
@@ -71,6 +72,11 @@ class PlanOutcome:
     citations_checked: int
     citations_failed: int
     moved_to_open_questions: int
+    # The first readable draft before verify, so evaluation can show what
+    # verify caught. None when no draft could be read.
+    draft: Answer | None = None
+    # Time the steps waited for a model's per-minute window (see StepResult).
+    queued_ms: int = 0
 
 
 @dataclass
@@ -82,6 +88,23 @@ class _Run:
     analysis: Analysis
     passages: list[Passage]
     repaired: bool = False
+    draft: Answer | None = None
+    queued_ms: int = 0
+    # A step replayed from the evaluation cache costs the budget nothing and
+    # takes no time, so its recorded numbers are added back for the report.
+    replayed_ms: int = 0
+    replayed_nano: int = 0
+    replayed_input: int = 0
+    replayed_output: int = 0
+
+    def took(self, step: str, result: StepResult) -> None:
+        self.models.append(ModelUsed(step=step, model=result.model_id))
+        self.queued_ms += result.queued_ms
+        if result.cached:
+            self.replayed_ms += result.latency_ms
+            self.replayed_nano += round(result.cost_usd * NANO)
+            self.replayed_input += result.input_tokens
+            self.replayed_output += result.output_tokens
 
 
 class Planner:
@@ -118,9 +141,10 @@ class Planner:
 
         prompt = draft_prompt(self.prompts, scenario, run.passages)
         draft = await self.router.call("draft", prompt, budget, deadline)
-        run.models.append(ModelUsed(step="draft", model=draft.model_id))
+        run.took("draft", draft)
         try:
-            verdict = self.verifier.check(parse_answer(draft.text))
+            run.draft = parse_answer(draft.text)
+            verdict = self.verifier.check(run.draft)
         except StepOutputError as error:
             verdict = await self._retry(scenario, str(error), budget, deadline, run)
         else:
@@ -142,7 +166,7 @@ class Planner:
                 "analyze failed, searching with the scenario alone: %s", _why(error)
             )
             return NO_ANALYSIS
-        run.models.append(ModelUsed(step="analyze", model=result.model_id))
+        run.took("analyze", result)
         return analysis
 
     async def _repair(
@@ -171,7 +195,7 @@ class Planner:
         except (AllModelsFailed, BudgetExceeded, DeadlineExceeded) as error:
             log.warning("repair skipped, keeping the verified draft: %s", _why(error))
             return first
-        run.models.append(ModelUsed(step="repair", model=result.model_id))
+        run.took("repair", result)
         run.repaired = True
         try:
             fixed = self.verifier.check(parse_answer(result.text))
@@ -201,10 +225,11 @@ class Planner:
         """The draft's JSON was unusable: ask for the whole answer once more."""
         prompt = retry_prompt(self.prompts, scenario, run.passages, reason)
         result = await self.router.call("repair", prompt, budget, deadline)
-        run.models.append(ModelUsed(step="repair", model=result.model_id))
+        run.took("repair", result)
         run.repaired = True
         try:
-            return self.verifier.check(parse_answer(result.text))
+            run.draft = parse_answer(result.text)
+            return self.verifier.check(run.draft)
         except StepOutputError as error:
             raise ModelOutputInvalid(
                 f"draft and retry replies were unusable: {error}"
@@ -215,10 +240,10 @@ class Planner:
     ) -> PlanOutcome:
         answer = _move_to_open_questions(verdict.answer, verdict.problems)
         usage = Usage(
-            cost_usd=budget.spent_usd,
-            input_tokens=budget.input_tokens,
-            output_tokens=budget.output_tokens,
-            latency_ms=round((self.clock() - run.started) * 1000),
+            cost_usd=(budget.spent_nano + run.replayed_nano) / NANO,
+            input_tokens=budget.input_tokens + run.replayed_input,
+            output_tokens=budget.output_tokens + run.replayed_output,
+            latency_ms=round((self.clock() - run.started) * 1000) + run.replayed_ms,
             models=run.models,
         )
         return PlanOutcome(
@@ -229,6 +254,8 @@ class Planner:
             citations_checked=verdict.citations_checked,
             citations_failed=verdict.citations_failed,
             moved_to_open_questions=len(verdict.problems),
+            draft=run.draft,
+            queued_ms=run.queued_ms,
         )
 
 

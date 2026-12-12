@@ -54,6 +54,9 @@ class StepResult:
     # Everything this step paid, failed attempts included.
     cost_usd: float
     latency_ms: int
+    # Part of latency_ms spent waiting for the model's own per-minute window.
+    # Evaluation leaves it out: it measures the free tier, not the model.
+    queued_ms: int = 0
     cached: bool = False
 
 

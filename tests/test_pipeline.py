@@ -345,3 +345,39 @@ async def test_request_cap_stops_the_pipeline_cleanly(index: Path) -> None:
     with pytest.raises(BudgetExceeded):
         await setup.run()
     assert setup.ledger.spent_usd == 0
+
+
+@pytest.mark.anyio
+async def test_raw_draft_is_kept_for_the_evaluation_note(index: Path) -> None:
+    invented = "the broker must file a declaration every single month"
+    setup = Setup(index, [ok(ANALYSIS)], [ok(answer(quote=invented))], [ok(answer())])
+    outcome = await setup.run()
+    assert outcome.draft is not None
+    assert outcome.draft.plan[0].citations[0].quote == invented
+    assert outcome.response.plan[0].citations[0].quote == RULE
+
+
+@pytest.mark.anyio
+async def test_replayed_steps_report_what_they_first_cost(
+    index: Path, tmp_path: Path
+) -> None:
+    from planner.llm.cache import CallCache
+
+    setup = Setup(index, [ok(ANALYSIS)], [ok(answer())], [ok("unused")])
+    setup.planner.router.cache = CallCache(tmp_path / "calls.sqlite")
+    setup.providers["d"].clock = setup.clock
+    setup.providers["d"].takes_s = 3.0
+    first = (await setup.run()).response.usage
+    spent = setup.ledger.spent_nano
+
+    setup.budget = setup.ledger.open_request(1.0)
+    again = (await setup.run()).response.usage
+
+    assert setup.calls("d") == 1 and setup.ledger.spent_nano == spent
+    assert setup.budget.spent_nano == 0
+    assert again.cost_usd == pytest.approx(first.cost_usd) and again.cost_usd > 0
+    assert (again.input_tokens, again.output_tokens) == (
+        first.input_tokens,
+        first.output_tokens,
+    )
+    assert again.latency_ms == first.latency_ms == 3000

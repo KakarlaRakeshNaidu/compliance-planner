@@ -40,14 +40,14 @@ class CallCache:
             "CREATE TABLE IF NOT EXISTS calls ("
             " key TEXT PRIMARY KEY, model_id TEXT, provider_model TEXT, text TEXT,"
             " input_tokens INTEGER, output_tokens INTEGER, cost_usd REAL,"
-            " latency_ms INTEGER)"
+            " latency_ms INTEGER, queued_ms INTEGER)"
         )
         self.hits = 0
 
     def get(self, key: str) -> StepResult | None:
         row = self._db.execute(
             "SELECT model_id, provider_model, text, input_tokens, output_tokens,"
-            " cost_usd, latency_ms FROM calls WHERE key = ?",
+            " cost_usd, latency_ms, queued_ms FROM calls WHERE key = ?",
             (key,),
         ).fetchone()
         if row is None:
@@ -61,12 +61,13 @@ class CallCache:
             output_tokens=row[4],
             cost_usd=row[5],
             latency_ms=row[6],
+            queued_ms=row[7],
             cached=True,
         )
 
     def put(self, key: str, result: StepResult) -> None:
         self._db.execute(
-            "INSERT OR REPLACE INTO calls VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO calls VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 key,
                 result.model_id,
@@ -76,6 +77,7 @@ class CallCache:
                 result.output_tokens,
                 result.cost_usd,
                 result.latency_ms,
+                result.queued_ms,
             ),
         )
         # Commit each answer: a quota stop or crash must not lose paid-for work.

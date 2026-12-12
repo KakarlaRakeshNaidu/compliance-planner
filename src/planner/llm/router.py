@@ -116,6 +116,7 @@ class Router:
         spent_before = budget.spent_nano
         tried: list[str] = []
         errors: list[ProviderError] = []
+        queued: list[float] = []
         chain = self.routing.chain(step)
         if self.prefer_idle:
             chain = self._idle_first(chain, prompt)
@@ -126,7 +127,7 @@ class Router:
                 return hit
             try:
                 reply, input_tokens, output_tokens = await self._try_model(
-                    entry, prompt, budget, deadline
+                    entry, prompt, budget, deadline, queued
                 )
             except ProviderError as exc:
                 errors.append(exc)
@@ -139,6 +140,7 @@ class Router:
                 output_tokens=output_tokens,
                 cost_usd=(budget.spent_nano - spent_before) / NANO,
                 latency_ms=round((self.clock() - started) * 1000),
+                queued_ms=round(sum(queued) * 1000),
             )
             if self.cache is not None:
                 self.cache.put(key, result)
@@ -169,14 +171,19 @@ class Router:
         prompt: StepPrompt,
         budget: RequestBudget,
         deadline: float,
+        queued: list[float],
     ) -> tuple[CallResult, int, int]:
-        """Call one model, retrying what can be retried."""
+        """Call one model, retrying what can be retried.
+
+        Time spent waiting for the limiter is appended to `queued`.
+        """
         estimate_in = estimate_tokens(prompt)
         hold = entry.cost_usd(estimate_in, prompt.max_output_tokens)
         attempt = 0
         while True:
             # Budget first: a request that cannot pay should not wait in a queue.
             reservation = self.ledger.reserve(budget, hold)
+            waiting_since = self.clock()
             try:
                 grant = await self.limiter.acquire(
                     entry, estimate_in + prompt.max_output_tokens, deadline
@@ -186,6 +193,8 @@ class Router:
                     reservation, cost_usd=0, input_tokens=0, output_tokens=0
                 )
                 raise
+            finally:
+                queued.append(self.clock() - waiting_since)
 
             request = CallRequest(
                 system=prompt.system,

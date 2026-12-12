@@ -36,6 +36,7 @@ def test_replay_keeps_the_original_numbers(tmp_path: Path) -> None:
         output_tokens=120,
         cost_usd=0.00042,
         latency_ms=2350,
+        queued_ms=900,
     )
     cache.put("k", original)
 
@@ -46,7 +47,7 @@ def test_replay_keeps_the_original_numbers(tmp_path: Path) -> None:
     assert replay.cached is True
     assert (replay.input_tokens, replay.output_tokens) == (900, 120)
     assert replay.cost_usd == pytest.approx(0.00042)
-    assert replay.latency_ms == 2350
+    assert (replay.latency_ms, replay.queued_ms) == (2350, 900)
     assert reopened.get("missing") is None
 
 
