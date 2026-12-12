@@ -1,10 +1,16 @@
-"""Test doubles shared by several test files: a scripted provider and a fake clock."""
+"""Test doubles shared by several test files: a scripted provider, a fake clock,
+a fake embedding model and a tiny PDF writer."""
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+import zlib
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+import pymupdf
 
 from planner.core.config import ModelEntry, Routing, StepRoute
 from planner.llm.base import CallRequest, CallResult, ProviderError
@@ -87,3 +93,34 @@ def routing(entries: list[ModelEntry], routes: dict[str, list[str]]) -> Routing:
             for step, chain in routes.items()
         },
     )
+
+
+DIM = 16
+
+
+class FakeEmbedder:
+    """Hashes words into a small unit vector; enough to check storage."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.calls = 0
+
+    def embed_passages(self, texts: Sequence[str]) -> np.ndarray:
+        self.calls += 1
+        return np.stack([self.embed_query(text) for text in texts])
+
+    def embed_query(self, text: str) -> np.ndarray:
+        vector = np.zeros(DIM, dtype=np.float32)
+        for word in text.lower().split():
+            vector[zlib.crc32(word.encode()) % DIM] += 1
+        return vector / max(float(np.linalg.norm(vector)), 1e-9)
+
+
+def write_pdf(path: Path, pages: list[str]) -> None:
+    """One PDF page per string; each line of a string is a printed line."""
+    doc = pymupdf.open()
+    for text in pages:
+        page = doc.new_page()
+        for row, line in enumerate(text.splitlines()):
+            page.insert_text((72, 72 + 14 * row), line, fontsize=10)
+    doc.save(path)

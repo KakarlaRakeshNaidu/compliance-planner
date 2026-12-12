@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 import contextlib
-import zlib
-from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
-import pymupdf
 import pytest
 import yaml
+from fakes import DIM, FakeEmbedder, write_pdf
 
 from planner.docs.embed import Embedder
 from planner.docs.index import connect, read_meta
@@ -17,32 +15,6 @@ from planner.docs.model import IngestError
 
 OLD = "a_2025.pdf"
 NEW = "b_2026.pdf"
-DIM = 16
-
-
-class FakeEmbedder:
-    """Hashes words into a small unit vector; enough to check storage."""
-
-    def __init__(self, name: str) -> None:
-        self.name = name
-        self.calls = 0
-
-    def embed_passages(self, texts: Sequence[str]) -> np.ndarray:
-        self.calls += 1
-        return np.stack([self.embed_query(text) for text in texts])
-
-    def embed_query(self, text: str) -> np.ndarray:
-        vector = np.zeros(DIM, dtype=np.float32)
-        for word in text.lower().split():
-            vector[zlib.crc32(word.encode()) % DIM] += 1
-        return vector / max(float(np.linalg.norm(vector)), 1e-9)
-
-
-def write_pdf(path: Path, pages: list[str]) -> None:
-    doc = pymupdf.open()
-    for text in pages:
-        doc.new_page().insert_text((72, 72), text, fontsize=11)
-    doc.save(path)
 
 
 def document(file: str, status: str, **extra: object) -> dict[str, object]:
