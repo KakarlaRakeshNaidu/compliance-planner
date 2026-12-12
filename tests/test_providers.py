@@ -354,3 +354,16 @@ async def test_a_timeout_may_have_been_billed_but_a_refused_connection_was_not()
 
     assert slow.value.may_have_run is True
     assert down.value.may_have_run is False
+
+
+@pytest.mark.anyio
+async def test_error_message_hides_account_ids() -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        text = "Rate limit reached in organization org_01abcXYZ on tokens per day"
+        return httpx.Response(429, json={"error": {"message": text}})
+
+    with pytest.raises(ProviderError) as caught:
+        await call(entry(), handler)
+
+    assert "org_01abcXYZ" not in str(caught.value)
+    assert "organization org_***" in str(caught.value)

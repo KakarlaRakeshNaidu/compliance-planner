@@ -5,6 +5,7 @@ The router only ever sees these types, so it treats both API shapes the same.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -12,6 +13,8 @@ import httpx
 
 # How much of a provider's error text to keep. Enough to see why, never a dump.
 MESSAGE_LIMIT = 200
+# Account ids some providers put in error text; reports and logs never need them.
+_ACCOUNT_ID = re.compile(r"\b(org|user|proj|project)_[A-Za-z0-9]+")
 
 
 @dataclass(frozen=True)
@@ -146,11 +149,9 @@ async def post_json(
 
 def _status_error(response: httpx.Response, secret: str) -> ProviderError:
     status = response.status_code
-    detail = (
-        _error_text(response).replace(secret, "***")
-        if secret
-        else _error_text(response)
-    )
+    detail = _ACCOUNT_ID.sub(r"\1_***", _error_text(response))
+    if secret:
+        detail = detail.replace(secret, "***")
     message = f"provider returned {status}: {detail}"
     retry_after = _retry_after(response)
 
