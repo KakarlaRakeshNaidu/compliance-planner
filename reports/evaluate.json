@@ -8,29 +8,29 @@
    "repair": "small-fast"
   },
   "judge": "large",
-  "cached_calls": 4,
-  "new_spend_usd": 0.082562,
-  "complete": false,
-  "stopped_because": "s26: step 'draft': every model failed (small-fast)"
+  "cached_calls": 96,
+  "new_spend_usd": 0.003405,
+  "complete": true,
+  "stopped_because": null
  },
  "measures": {
-  "accuracy": 0.5571,
-  "hallucination_rate": 0.3163,
-  "cost_per_answer_usd": 0.001428,
-  "p50_latency_ms": 3921,
-  "p95_latency_ms": 9084
+  "accuracy": 0.5679,
+  "hallucination_rate": 0.3246,
+  "cost_per_answer_usd": 0.001427,
+  "p50_latency_ms": 3864,
+  "p95_latency_ms": 9021
  },
  "counts": {
-  "answers": 25,
+  "answers": 29,
   "failed": 0,
-  "key_points": 70,
-  "claims": 98,
+  "key_points": 81,
+  "claims": 114,
   "not_judged": 0
  },
- "judge_cost_usd": 0.051746,
+ "judge_cost_usd": 0.059567,
  "raw_draft_check": {
-  "claims": 110,
-  "failing_code_check": 25
+  "claims": 127,
+  "failing_code_check": 30
  },
  "scenarios": [
   {
@@ -41,7 +41,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00207083,
-   "latency_ms": 7870,
+   "latency_ms": 7868,
    "queued_ms": 57136,
    "repaired": true,
    "key_points": [
@@ -174,7 +174,7 @@
      "cost_usd": 0.00207083,
      "input_tokens": 6703,
      "output_tokens": 2587,
-     "latency_ms": 65006,
+     "latency_ms": 65004,
      "models": [
       {
        "step": "analyze",
@@ -200,7 +200,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00217764,
-   "latency_ms": 5769,
+   "latency_ms": 5703,
    "queued_ms": 57518,
    "repaired": true,
    "key_points": [
@@ -360,7 +360,7 @@
      "cost_usd": 0.00217764,
      "input_tokens": 7236,
      "output_tokens": 2632,
-     "latency_ms": 63287,
+     "latency_ms": 63221,
      "models": [
       {
        "step": "analyze",
@@ -386,7 +386,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00194634,
-   "latency_ms": 6514,
+   "latency_ms": 6432,
    "queued_ms": 114555,
    "repaired": true,
    "key_points": [
@@ -530,7 +530,7 @@
      "cost_usd": 0.00194634,
      "input_tokens": 6570,
      "output_tokens": 2304,
-     "latency_ms": 121069,
+     "latency_ms": 120987,
      "models": [
       {
        "step": "analyze",
@@ -556,7 +556,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.0019168,
-   "latency_ms": 6016,
+   "latency_ms": 5939,
    "queued_ms": 113728,
    "repaired": true,
    "key_points": [
@@ -650,7 +650,7 @@
      "cost_usd": 0.0019168,
      "input_tokens": 7580,
      "output_tokens": 1745,
-     "latency_ms": 119744,
+     "latency_ms": 119667,
      "models": [
       {
        "step": "analyze",
@@ -676,7 +676,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00106323,
-   "latency_ms": 3921,
+   "latency_ms": 3864,
    "queued_ms": 56489,
    "repaired": false,
    "key_points": [
@@ -779,7 +779,7 @@
      "cost_usd": 0.00106323,
      "input_tokens": 3891,
      "output_tokens": 1116,
-     "latency_ms": 60410,
+     "latency_ms": 60353,
      "models": [
       {
        "step": "analyze",
@@ -801,7 +801,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.0010837,
-   "latency_ms": 4303,
+   "latency_ms": 4252,
    "queued_ms": 56058,
    "repaired": false,
    "key_points": [
@@ -947,7 +947,7 @@
      "cost_usd": 0.0010837,
      "input_tokens": 3374,
      "output_tokens": 1417,
-     "latency_ms": 60361,
+     "latency_ms": 60310,
      "models": [
       {
        "step": "analyze",
@@ -969,7 +969,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00097066,
-   "latency_ms": 3733,
+   "latency_ms": 3682,
    "queued_ms": 55757,
    "repaired": false,
    "key_points": [
@@ -1068,7 +1068,7 @@
      "cost_usd": 0.00097066,
      "input_tokens": 3446,
      "output_tokens": 1069,
-     "latency_ms": 59490,
+     "latency_ms": 59439,
      "models": [
       {
        "step": "analyze",
@@ -1090,7 +1090,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00476752,
-   "latency_ms": 18700,
+   "latency_ms": 18592,
    "queued_ms": 222210,
    "repaired": true,
    "key_points": [
@@ -1186,9 +1186,9 @@
     ],
     "usage": {
      "cost_usd": 0.00476752,
-     "input_tokens": 16376,
+     "input_tokens": 6838,
      "output_tokens": 2510,
-     "latency_ms": 240910,
+     "latency_ms": 240802,
      "models": [
       {
        "step": "analyze",
@@ -1214,7 +1214,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00099992,
-   "latency_ms": 3323,
+   "latency_ms": 3257,
    "queued_ms": 55854,
    "repaired": false,
    "key_points": [
@@ -1335,7 +1335,7 @@
      "cost_usd": 0.00099992,
      "input_tokens": 3400,
      "output_tokens": 1172,
-     "latency_ms": 59177,
+     "latency_ms": 59111,
      "models": [
       {
        "step": "analyze",
@@ -1357,7 +1357,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00078407,
-   "latency_ms": 2118,
+   "latency_ms": 2078,
    "queued_ms": 56961,
    "repaired": false,
    "key_points": [
@@ -1422,7 +1422,7 @@
      "cost_usd": 0.00078407,
      "input_tokens": 3583,
      "output_tokens": 486,
-     "latency_ms": 59079,
+     "latency_ms": 59039,
      "models": [
       {
        "step": "analyze",
@@ -1444,7 +1444,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.0008695,
-   "latency_ms": 2243,
+   "latency_ms": 2200,
    "queued_ms": 58087,
    "repaired": false,
    "key_points": [
@@ -1543,7 +1543,7 @@
      "cost_usd": 0.0008695,
      "input_tokens": 3410,
      "output_tokens": 805,
-     "latency_ms": 60330,
+     "latency_ms": 60287,
      "models": [
       {
        "step": "analyze",
@@ -1565,7 +1565,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00316421,
-   "latency_ms": 9084,
+   "latency_ms": 9021,
    "queued_ms": 170823,
    "repaired": true,
    "key_points": [
@@ -1661,9 +1661,9 @@
     ],
     "usage": {
      "cost_usd": 0.00316421,
-     "input_tokens": 11737,
+     "input_tokens": 6825,
      "output_tokens": 1747,
-     "latency_ms": 179907,
+     "latency_ms": 179844,
      "models": [
       {
        "step": "analyze",
@@ -1689,7 +1689,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00084839,
-   "latency_ms": 3058,
+   "latency_ms": 2981,
    "queued_ms": 57726,
    "repaired": false,
    "key_points": [
@@ -1775,7 +1775,7 @@
      "cost_usd": 0.00084839,
      "input_tokens": 3523,
      "output_tokens": 693,
-     "latency_ms": 60784,
+     "latency_ms": 60707,
      "models": [
       {
        "step": "analyze",
@@ -1797,7 +1797,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00156718,
-   "latency_ms": 5079,
+   "latency_ms": 5034,
    "queued_ms": 114400,
    "repaired": true,
    "key_points": [
@@ -1911,7 +1911,7 @@
      "cost_usd": 0.00156718,
      "input_tokens": 6362,
      "output_tokens": 1349,
-     "latency_ms": 119479,
+     "latency_ms": 119434,
      "models": [
       {
        "step": "analyze",
@@ -1937,7 +1937,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00102438,
-   "latency_ms": 3241,
+   "latency_ms": 3130,
    "queued_ms": 57442,
    "repaired": false,
    "key_points": [
@@ -2038,7 +2038,7 @@
      "cost_usd": 0.00102438,
      "input_tokens": 3690,
      "output_tokens": 1103,
-     "latency_ms": 60683,
+     "latency_ms": 60572,
      "models": [
       {
        "step": "analyze",
@@ -2060,7 +2060,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00098514,
-   "latency_ms": 3952,
+   "latency_ms": 3879,
    "queued_ms": 56764,
    "repaired": false,
    "key_points": [
@@ -2206,7 +2206,7 @@
      "cost_usd": 0.00098514,
      "input_tokens": 3258,
      "output_tokens": 1198,
-     "latency_ms": 60716,
+     "latency_ms": 60643,
      "models": [
       {
        "step": "analyze",
@@ -2228,7 +2228,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00117917,
-   "latency_ms": 5061,
+   "latency_ms": 4986,
    "queued_ms": 56054,
    "repaired": false,
    "key_points": [
@@ -2362,7 +2362,7 @@
      "cost_usd": 0.00117917,
      "input_tokens": 3853,
      "output_tokens": 1456,
-     "latency_ms": 61115,
+     "latency_ms": 61040,
      "models": [
       {
        "step": "analyze",
@@ -2384,7 +2384,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00077827,
-   "latency_ms": 3040,
+   "latency_ms": 2986,
    "queued_ms": 55199,
    "repaired": false,
    "key_points": [
@@ -2437,7 +2437,7 @@
      "cost_usd": 0.00077827,
      "input_tokens": 3767,
      "output_tokens": 383,
-     "latency_ms": 58239,
+     "latency_ms": 58185,
      "models": [
       {
        "step": "analyze",
@@ -2459,7 +2459,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00074867,
-   "latency_ms": 2861,
+   "latency_ms": 2835,
    "queued_ms": 57001,
    "repaired": false,
    "key_points": [
@@ -2517,7 +2517,7 @@
      "cost_usd": 0.00074867,
      "input_tokens": 3595,
      "output_tokens": 382,
-     "latency_ms": 59862,
+     "latency_ms": 59836,
      "models": [
       {
        "step": "analyze",
@@ -2539,7 +2539,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00136115,
-   "latency_ms": 4263,
+   "latency_ms": 4202,
    "queued_ms": 115142,
    "repaired": true,
    "key_points": [
@@ -2606,7 +2606,7 @@
      "cost_usd": 0.00136115,
      "input_tokens": 6211,
      "output_tokens": 848,
-     "latency_ms": 119405,
+     "latency_ms": 119344,
      "models": [
       {
        "step": "analyze",
@@ -2632,7 +2632,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.0008847,
-   "latency_ms": 3471,
+   "latency_ms": 3399,
    "queued_ms": 57914,
    "repaired": false,
    "key_points": [
@@ -2720,7 +2720,7 @@
      "cost_usd": 0.0008847,
      "input_tokens": 3690,
      "output_tokens": 715,
-     "latency_ms": 61385,
+     "latency_ms": 61313,
      "models": [
       {
        "step": "analyze",
@@ -2742,7 +2742,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00158103,
-   "latency_ms": 6918,
+   "latency_ms": 6845,
    "queued_ms": 113491,
    "repaired": true,
    "key_points": [
@@ -2795,7 +2795,7 @@
      "cost_usd": 0.00158103,
      "input_tokens": 6795,
      "output_tokens": 1183,
-     "latency_ms": 120409,
+     "latency_ms": 120336,
      "models": [
       {
        "step": "analyze",
@@ -2821,7 +2821,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00115911,
-   "latency_ms": 3682,
+   "latency_ms": 3610,
    "queued_ms": 55980,
    "repaired": false,
    "key_points": [
@@ -2963,7 +2963,7 @@
      "cost_usd": 0.00115911,
      "input_tokens": 3879,
      "output_tokens": 1388,
-     "latency_ms": 59662,
+     "latency_ms": 59590,
      "models": [
       {
        "step": "analyze",
@@ -2985,7 +2985,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00081713,
-   "latency_ms": 2778,
+   "latency_ms": 2740,
    "queued_ms": 56687,
    "repaired": false,
    "key_points": [
@@ -3066,7 +3066,7 @@
      "cost_usd": 0.00081713,
      "input_tokens": 3517,
      "output_tokens": 609,
-     "latency_ms": 59465,
+     "latency_ms": 59427,
      "models": [
       {
        "step": "analyze",
@@ -3088,7 +3088,7 @@
    "error": null,
    "judged": true,
    "cost_usd": 0.00095754,
-   "latency_ms": 2756,
+   "latency_ms": 2717,
    "queued_ms": 57184,
    "repaired": false,
    "key_points": [
@@ -3209,7 +3209,530 @@
      "cost_usd": 0.00095754,
      "input_tokens": 3426,
      "output_tokens": 1042,
-     "latency_ms": 59940,
+     "latency_ms": 59901,
+     "models": [
+      {
+       "step": "analyze",
+       "model": "small-fast"
+      },
+      {
+       "step": "draft",
+       "model": "small-fast"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "s26",
+   "kind": "plan",
+   "screening": false,
+   "status": "answered",
+   "error": null,
+   "judged": true,
+   "cost_usd": 0.00107585,
+   "latency_ms": 3167,
+   "queued_ms": 0,
+   "repaired": false,
+   "key_points": [
+    {
+     "section": "plan",
+     "point": "Notify the exchanges that the arrangement has ended.",
+     "covered": true,
+     "covered_by": [
+      "P1",
+      "N1"
+     ],
+     "note": "Both items explicitly state the requirement to notify exchanges of termination."
+    },
+    {
+     "section": "plan",
+     "point": "Do due diligence on the new provider.",
+     "covered": true,
+     "covered_by": [
+      "P2"
+     ],
+     "note": "Item P2 explicitly requires conducting due diligence on the new provider."
+    },
+    {
+     "section": "plan",
+     "point": "Deal only with empanelled algo providers.",
+     "covered": true,
+     "covered_by": [
+      "P2"
+     ],
+     "note": "P2 ensures the provider is empanelled, satisfying the requirement to deal only with empanelled providers."
+    }
+   ],
+   "claims": {
+    "P1": "supported",
+    "P2": "supported",
+    "P3": "supported",
+    "P4": "supported",
+    "P5": "unsupported",
+    "N1": "supported"
+   },
+   "raw_draft": {
+    "claims": 6,
+    "failing_code_check": 0
+   },
+   "answer": {
+    "plan": [
+     {
+      "step": "Notify all exchanges where the broker is a member that the existing arrangement with the current empanelled algo provider is terminated, as required by the broker’s obligation to inform exchanges of any termination.",
+      "why": "The broker must notify the exchanges if the arrangement is terminated or ended.",
+      "citations": [
+       {
+        "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+        "page": 5,
+        "quote": "The broker must also notify the exchanges if the arrangement is terminated or ended."
+       }
+      ]
+     },
+     {
+      "step": "Conduct the required due diligence on the new empanelled algo provider, ensuring it is empanelled with the relevant exchanges and has no misconduct or violations of securities laws.",
+      "why": "The broker must carry out adequate due diligence and ensure the provider is not involved in misconduct.",
+      "citations": [
+       {
+        "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+        "page": 5,
+        "quote": "The broker should carry out adequate due diligence in relation to the algo provider and ensure that the algo provider is not involved in any misconduct or violation of securities laws."
+       },
+       {
+        "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+        "page": 47,
+        "quote": "Before onboarding an empanelled algo provider/vendor on its platform, the broker shall also do the necessary due diligence and ensure that the algo provider/vendor is not involved in any misconduct or violation of securities laws."
+       }
+      ]
+     },
+     {
+      "step": "Obtain the broker’s requisite permission from the stock exchange for each new algo that will be used, and register the new algo(s) with the exchange, receiving a unique algo ID for each.",
+      "why": "The broker must obtain permission and register algos with the exchange, which assigns unique IDs.",
+      "citations": [
+       {
+        "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+        "page": 47,
+        "quote": "The facility of algo trading shall be provided by the broker only after obtaining requisite permission of the stock exchange for each algo"
+       },
+       {
+        "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+        "page": 4,
+        "quote": "The empanelled algo providers shall register all their algos with the exchange and the stock exchanges shall assign a unique algo ID to each such algo."
+       }
+      ]
+     },
+     {
+      "step": "Ensure that all orders placed by the new algo are tagged with the unique algo ID issued by the exchange, to establish an audit trail.",
+      "why": "All algo orders must be tagged with a unique identifier provided by the Exchange.",
+      "citations": [
+       {
+        "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+        "page": 47,
+        "quote": "All algo orders shall be tagged with a unique identifier provided by the Exchange in order to establish audit trail"
+       }
+      ]
+     },
+     {
+      "step": "Set the broker’s own threshold order per second (OPS) limit for the new algo at the client level, ensuring it does not exceed the current prescribed threshold of 10 OPS per exchange/segment.",
+      "why": "The broker may set its own threshold order per second limit at client level not exceeding the current prescribed Threshold Order Per Second.",
+      "citations": [
+       {
+        "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+        "page": 5,
+        "quote": "The broker may set its own threshold order per second limit at client level which may vary from client to client not exceeding the current prescribed Threshold Order Per Second."
+       }
+      ]
+     }
+    ],
+    "not_allowed": [
+     {
+      "what": "Skipping the mandatory notification to exchanges about terminating the existing arrangement or failing to obtain exchange permission for the new algo.",
+      "alternative": "Follow the notification and permission steps outlined in the plan.",
+      "citations": [
+       {
+        "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+        "page": 5,
+        "quote": "The broker must also notify the exchanges if the arrangement is terminated or ended."
+       },
+       {
+        "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+        "page": 47,
+        "quote": "The facility of algo trading shall be provided by the broker only after obtaining requisite permission of the stock exchange for each algo"
+       }
+      ]
+     }
+    ],
+    "open_questions": [
+     {
+      "question": "What specific method or format must the broker use to notify the exchanges about the termination of the existing arrangement?",
+      "why_unclear": "The passages state that notification must be made in a manner specified by the Exchanges, but do not detail the exact method or format."
+     }
+    ],
+    "usage": {
+     "cost_usd": 0.00107585,
+     "input_tokens": 3745,
+     "output_tokens": 1220,
+     "latency_ms": 3167,
+     "models": [
+      {
+       "step": "analyze",
+       "model": "small-fast"
+      },
+      {
+       "step": "draft",
+       "model": "small-fast"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "s27",
+   "kind": "plan",
+   "screening": false,
+   "status": "answered",
+   "error": null,
+   "judged": true,
+   "cost_usd": 0.00168797,
+   "latency_ms": 4247,
+   "queued_ms": 0,
+   "repaired": true,
+   "key_points": [
+    {
+     "section": "plan",
+     "point": "An individual tech-savvy client need not join monthly mock sessions.",
+     "covered": true,
+     "covered_by": [
+      "P1"
+     ],
+     "note": "P1 states tech-savvy clients are exempt from mandatory mock sessions."
+    },
+    {
+     "section": "plan",
+     "point": "The client's undertaking gives up grievance recourse for losses from the algo's logic.",
+     "covered": false,
+     "covered_by": [],
+     "note": "No item mentions giving up grievance recourse for algo logic losses."
+    },
+    {
+     "section": "plan",
+     "point": "The client is responsible for the strategy logic and its RMS requirements.",
+     "covered": true,
+     "covered_by": [
+      "P1"
+     ],
+     "note": "P1 states responsibility for outcome (Profit/Loss) lies with the client."
+    }
+   ],
+   "claims": {
+    "P1": "supported"
+   },
+   "raw_draft": {
+    "claims": 2,
+    "failing_code_check": 2
+   },
+   "answer": {
+    "plan": [
+     {
+      "step": "Do not participate in the monthly mandatory mock trading sessions",
+      "why": "The rule that the Tech Savvy client is exempt from mandatory mock sessions because the outcome responsibility lies with the client and the RMS is the Trading Member",
+      "citations": [
+       {
+        "document": "11_NSE_2026-04-30_Trading-Software-Circular.pdf",
+        "page": 21,
+        "quote": "Individual Tech savvy client is not required to participate in the monthly mock trading sessions as the responsibility of outcome (Profit/Loss) is with the Tach-savvy client itself"
+       }
+      ]
+     }
+    ],
+    "not_allowed": [],
+    "open_questions": [
+     {
+      "question": "What is the required procedure or liability coverage if the Tech Savvy client’s algo incurs a loss?",
+      "why_unclear": "None of the provided passages specify a mandatory action, insurance, or liability limitation for losses incurred by a Tech Savvy client’s algo."
+     }
+    ],
+    "usage": {
+     "cost_usd": 0.00168797,
+     "input_tokens": 6865,
+     "output_tokens": 1447,
+     "latency_ms": 4247,
+     "models": [
+      {
+       "step": "analyze",
+       "model": "small-fast"
+      },
+      {
+       "step": "draft",
+       "model": "small-fast"
+      },
+      {
+       "step": "repair",
+       "model": "small-fast"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "s28",
+   "kind": "plan",
+   "screening": false,
+   "status": "answered",
+   "error": null,
+   "judged": true,
+   "cost_usd": 0.00207029,
+   "latency_ms": 5432,
+   "queued_ms": 846991,
+   "repaired": true,
+   "key_points": [
+    {
+     "section": "plan",
+     "point": "Apply in the specified format and execute an undertaking.",
+     "covered": true,
+     "covered_by": [
+      "P1",
+      "P2"
+     ],
+     "note": "P1/P2 cover application submission and required declarations."
+    },
+    {
+     "section": "plan",
+     "point": "The exchange's turnaround for empanelment is T+30 working days.",
+     "covered": false,
+     "covered_by": [],
+     "note": "No item mentions T+30 working days turnaround."
+    },
+    {
+     "section": "plan",
+     "point": "Algo software registration is a separate application.",
+     "covered": true,
+     "covered_by": [
+      "P5"
+     ],
+     "note": "P5 states algo product registration is a separate step."
+    }
+   ],
+   "claims": {
+    "P1": "unsupported",
+    "P2": "supported",
+    "P3": "unsupported",
+    "P4": "unsupported",
+    "P5": "unsupported",
+    "N1": "supported"
+   },
+   "raw_draft": {
+    "claims": 6,
+    "failing_code_check": 3
+   },
+   "answer": {
+    "plan": [
+     {
+      "step": "Submit an application for provisional empanelment to NSE as an Algo Provider, following the procedure outlined in NSE circular NSE/MSD/67753 dated April 29, 2025 (Section 12.2) and the empanelment criteria specified in Annexure 2 of Para 6 of NSE/INVG/67858 dated May 05, 2025.",
+      "why": "The circular mandates that a new Algo Provider must apply for empanelment using the process in NSE/MSD/67753 and meet the criteria in Annexure 2 of Para 6.",
+      "citations": [
+       {
+        "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+        "page": 1,
+        "quote": "Clause 5 III (b) Exchanges shall specify the empanelment criteria for the algo providers. (Refer Annexure 2 of Para 6 for empanelment criteria)"
+       },
+       {
+        "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+        "page": 2,
+        "quote": "The detailed criteria for empanelment of Algo Provider have been mentioned in NSE circular no. NSE/INVG/70309 dated September 19, 2025"
+       },
+       {
+        "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+        "page": 4,
+        "quote": "4.1.2. New ALGO provider empanelment (including “ALGO provider”) Process to be followed is similar as mentioned in Exchange circular NSE/MSD/67753 dated April 29, 2025 (Section 12.2. Empanelment of Vendors for providing software used in trading and risk management)."
+       }
+      ]
+     },
+     {
+      "step": "Provide the required self‑declaration of any cyber or adverse technical incidents for the previous three years on your letterhead, as per the empanelment criteria.",
+      "why": "The empanelment criteria require a self‑declaration of cyber/adverse incidents for the past three years.",
+      "citations": [
+       {
+        "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+        "page": 2,
+        "quote": "As per the empanelment criteria, t he Algo Provider shall provide a self declaration of any cyber / adverse technical incident for the previous 3 years."
+       }
+      ]
+     },
+     {
+      "step": "Ensure compliance with operational specifications: tag all algo orders with the unique Algo ID, maintain a 5‑year audit trail, and run all strategies on broker servers as per NSE/INVG/67858.",
+      "why": "Operational specifications are mandatory for all empanelled providers.",
+      "citations": [
+       {
+        "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+        "page": 5,
+        "quote": "All algo orders (Below and above the threshold) shall be tagged with a unique identifier provided by the Exchange in order to establish audit trail."
+       },
+       {
+        "document": "03_NSE_2025-05-05_Implementation-Standards.pdf",
+        "page": 5,
+        "quote": "The audit trail data should be available for at least 5 years."
+       }
+      ]
+     },
+     {
+      "step": "Submit the application, self‑declaration, and any supporting documents to NSE and await provisional empanelment approval.",
+      "why": "Provisional empanelment is granted upon receipt of the application and compliance with the criteria.",
+      "citations": [
+       {
+        "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+        "page": 4,
+        "quote": "4.2. Registration of ALGO product 4.3. Application and"
+       }
+      ]
+     },
+     {
+      "step": "Once provisional empanelment is granted, register your specific algo products with NSE following the registration steps in Para 4.2 of the Annexure I.",
+      "why": "Registration of each algo product is required after empanelment.",
+      "citations": [
+       {
+        "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+        "page": 4,
+        "quote": "4.1.2. New ALGO provider empanelment (including “ALGO provider”) Process to be followed is similar as mentioned in Exchange circular NSE/MSD/67753 dated April 29, 2025 (Section 12.2. Empanelment of Vendors for providing software used in trading and risk management)."
+       }
+      ]
+     }
+    ],
+    "not_allowed": [
+     {
+      "what": "Placing Market or Immediate‑Or‑Cancel (IOC) orders using algorithmic trading in the Commodity segment.",
+      "alternative": "Use only limit orders or other permitted order types as specified by NSE/MSD/67753.",
+      "citations": [
+       {
+        "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+        "page": 3,
+        "quote": "Algo orders with order type as Market Order are not permitted"
+       },
+       {
+        "document": "09_NSE_2025-11-03_Retail-Algo-FAQ.pdf",
+        "page": 3,
+        "quote": "Immediate Or Cancel (IOC) and Market orders shall not be allowed to be placed using algorithmic trading in the Commodity segment."
+       }
+      ]
+     }
+    ],
+    "open_questions": [
+     {
+      "question": "What is the typical processing time for provisional empanelment approval by NSE?",
+      "why_unclear": "The supplied passages do not specify a time frame for approval."
+     }
+    ],
+    "usage": {
+     "cost_usd": 0.00207029,
+     "input_tokens": 7153,
+     "output_tokens": 2373,
+     "latency_ms": 852423,
+     "models": [
+      {
+       "step": "analyze",
+       "model": "small-fast"
+      },
+      {
+       "step": "draft",
+       "model": "small-fast"
+      },
+      {
+       "step": "repair",
+       "model": "small-fast"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "s29",
+   "kind": "plan",
+   "screening": false,
+   "status": "answered",
+   "error": null,
+   "judged": true,
+   "cost_usd": 0.000835,
+   "latency_ms": 2216,
+   "queued_ms": 119024,
+   "repaired": false,
+   "key_points": [
+    {
+     "section": "plan",
+     "point": "Keep a sound audit trail available for at least 5 years.",
+     "covered": false,
+     "covered_by": [],
+     "note": "No item specifies the 5-year retention period."
+    },
+    {
+     "section": "plan",
+     "point": "Be able to identify the actual user and user ID behind each order.",
+     "covered": false,
+     "covered_by": [],
+     "note": "No item mentions identifying the actual user or user ID."
+    }
+   ],
+   "claims": {
+    "P1": "supported",
+    "P2": "unsupported",
+    "P3": "supported"
+   },
+   "raw_draft": {
+    "claims": 3,
+    "failing_code_check": 0
+   },
+   "answer": {
+    "plan": [
+     {
+      "step": "Maintain a comprehensive audit trail for every order placed through the client API, including unique internal numbering, timestamps, and order details.",
+      "why": "The broker must keep all activities/alerts log with audit trail facility and provide records of orders, trades and data points for decision making.",
+      "citations": [
+       {
+        "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+        "page": 12,
+        "quote": "10.10. Trading members should maintain all activities/ alerts log with audit trail facility. The API /Algo Provider Server should have internally generated unique numbering for all such client order/trades."
+       },
+       {
+        "document": "07_NSE_2025-07-22_Annexure-9_Client-Terms.docx",
+        "page": 1,
+        "quote": "The client shall be required to provide information/details/documents/records (physical or electronic) relating to Algorithmic Trading or incidental thereof within the prescribed time to Trading Member."
+       }
+      ]
+     },
+     {
+      "step": "Store the audit trail and related records in a secure electronic format that preserves integrity and allows retrieval for audit purposes.",
+      "why": "The broker is required to maintain logs and records for audit and regulatory submission.",
+      "citations": [
+       {
+        "document": "07_NSE_2025-07-22_Annexure-9_Client-Terms.docx",
+        "page": 1,
+        "quote": "The client shall be required to provide information/details/documents/records (physical or electronic) relating to Algorithmic Trading or incidental thereof within the prescribed time to Trading Member."
+       }
+      ]
+     },
+     {
+      "step": "Periodically conduct a systems audit of the API/Algo Provider systems and submit the certificate of audit to the exchange as specified.",
+      "why": "The broker must perform and report system audits to ensure security and integrity of transactions.",
+      "citations": [
+       {
+        "document": "05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf",
+        "page": 12,
+        "quote": "10.11. A systems audit of the API /Algo Provider systems and software shall be periodically carried out by the broker as may be specified by the exchange and certificate in this regard shall be submitted to the exchange."
+       }
+      ]
+     }
+    ],
+    "not_allowed": [],
+    "open_questions": [
+     {
+      "question": "For how many years must the broker retain the audit trail and related records of orders placed through the client API?",
+      "why_unclear": "None of the provided passages specify a retention period for these records."
+     }
+    ],
+    "usage": {
+     "cost_usd": 0.000835,
+     "input_tokens": 3296,
+     "output_tokens": 763,
+     "latency_ms": 121240,
      "models": [
       {
        "step": "analyze",

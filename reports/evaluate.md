@@ -1,45 +1,47 @@
 # Evaluation report
 
-Set: `eval/scenarios.jsonl`, 25 answers. Models: analyze small-fast, draft small-fast, repair small-fast. Judge: large.
-
-**Incomplete:** s26: step 'draft': every model failed (small-fast). Run the same command again to resume.
+Set: `eval/scenarios.jsonl`, 29 answers. Models: analyze small-fast, draft small-fast, repair small-fast. Judge: large.
 
 | Measure | Value |
 | --- | --- |
-| Accuracy | 0.56 (39 of 70 key points) |
-| Hallucination rate | 0.32 (31 of 98 claims) |
+| Accuracy | 0.57 (46 of 81 key points) |
+| Hallucination rate | 0.32 (37 of 114 claims) |
 | Cost per answer | $0.00143 |
-| Latency p50 / p95 | 3.9 s / 9.1 s |
+| Latency p50 / p95 | 3.9 s / 9.0 s |
 
-Judge spend, not in cost per answer: $0.05175. Latency leaves out time spent waiting for a model's per-minute window. Failed answers: 0. Answers the judge could not score: 0.
+Judge spend, not in cost per answer: $0.05957. Latency leaves out time spent waiting for a model's per-minute window. Failed answers: 0. Answers the judge could not score: 0.
 
 | Scenario | Kind | Key points covered | Claims flagged | Cost | Latency | Repaired |
 | --- | --- | --- | --- | --- | --- | --- |
 | s01 | brief | 2 of 6 | 1 of 4 | $0.00207 | 7.9 s | yes |
-| s02 | brief | 1 of 5 | 2 of 6 | $0.00218 | 5.8 s | yes |
-| s03 | brief | 3 of 4 | 0 of 6 | $0.00195 | 6.5 s | yes |
-| s04 | not_allowed | 2 of 3 | 0 of 3 | $0.00192 | 6.0 s | yes |
+| s02 | brief | 1 of 5 | 2 of 6 | $0.00218 | 5.7 s | yes |
+| s03 | brief | 3 of 4 | 0 of 6 | $0.00195 | 6.4 s | yes |
+| s04 | not_allowed | 2 of 3 | 0 of 3 | $0.00192 | 5.9 s | yes |
 | s05 | not_allowed | 1 of 2 | 2 of 5 | $0.00106 | 3.9 s | no |
 | s06 | not_allowed | 2 of 2 | 2 of 5 | $0.00108 | 4.3 s | no |
 | s07 | not_allowed | 2 of 2 | 0 of 4 | $0.00097 | 3.7 s | no |
-| s08 | not_allowed | 3 of 3 | 1 of 3 | $0.00477 | 18.7 s | yes |
+| s08 | not_allowed | 3 of 3 | 1 of 3 | $0.00477 | 18.6 s | yes |
 | s09 | not_allowed | 2 of 2 | 3 of 5 | $0.00100 | 3.3 s | no |
 | s10 | not_allowed | 2 of 2 | 0 of 2 | $0.00078 | 2.1 s | no |
 | s11 | not_allowed | 2 of 2 | 2 of 4 | $0.00087 | 2.2 s | no |
-| s12 | not_allowed | 1 of 2 | 0 of 4 | $0.00316 | 9.1 s | yes |
-| s13 | not_settled | 1 of 3 | 0 of 3 | $0.00085 | 3.1 s | no |
-| s14 | not_settled | 0 of 3 | 2 of 5 | $0.00157 | 5.1 s | yes |
-| s15 | not_settled | 2 of 3 | 3 of 3 | $0.00102 | 3.2 s | no |
-| s16 | not_settled | 4 of 4 | 2 of 6 | $0.00099 | 4.0 s | no |
-| s17 | not_settled | 2 of 3 | 2 of 6 | $0.00118 | 5.1 s | no |
+| s12 | not_allowed | 1 of 2 | 0 of 4 | $0.00316 | 9.0 s | yes |
+| s13 | not_settled | 1 of 3 | 0 of 3 | $0.00085 | 3.0 s | no |
+| s14 | not_settled | 0 of 3 | 2 of 5 | $0.00157 | 5.0 s | yes |
+| s15 | not_settled | 2 of 3 | 3 of 3 | $0.00102 | 3.1 s | no |
+| s16 | not_settled | 4 of 4 | 2 of 6 | $0.00099 | 3.9 s | no |
+| s17 | not_settled | 2 of 3 | 2 of 6 | $0.00118 | 5.0 s | no |
 | s18 | amended | 1 of 2 | 1 of 1 | $0.00078 | 3.0 s | no |
-| s19 | amended | 0 of 3 | 0 of 1 | $0.00075 | 2.9 s | no |
-| s20 | amended | 1 of 2 | 1 of 2 | $0.00136 | 4.3 s | yes |
-| s21 | amended | 1 of 2 | 1 of 4 | $0.00088 | 3.5 s | no |
-| s22 | amended | 0 of 2 | 1 of 1 | $0.00158 | 6.9 s | yes |
-| s23 | plan | 1 of 3 | 3 of 7 | $0.00116 | 3.7 s | no |
-| s24 | not_allowed | 2 of 2 | 2 of 3 | $0.00082 | 2.8 s | no |
-| s25 | plan | 1 of 3 | 0 of 5 | $0.00096 | 2.8 s | no |
+| s19 | amended | 0 of 3 | 0 of 1 | $0.00075 | 2.8 s | no |
+| s20 | amended | 1 of 2 | 1 of 2 | $0.00136 | 4.2 s | yes |
+| s21 | amended | 1 of 2 | 1 of 4 | $0.00088 | 3.4 s | no |
+| s22 | amended | 0 of 2 | 1 of 1 | $0.00158 | 6.8 s | yes |
+| s23 | plan | 1 of 3 | 3 of 7 | $0.00116 | 3.6 s | no |
+| s24 | not_allowed | 2 of 2 | 2 of 3 | $0.00082 | 2.7 s | no |
+| s25 | plan | 1 of 3 | 0 of 5 | $0.00096 | 2.7 s | no |
+| s26 | plan | 3 of 3 | 1 of 6 | $0.00108 | 3.2 s | no |
+| s27 | plan | 2 of 3 | 0 of 1 | $0.00169 | 4.2 s | yes |
+| s28 | plan | 2 of 3 | 4 of 6 | $0.00207 | 5.4 s | yes |
+| s29 | plan | 0 of 2 | 1 of 3 | $0.00084 | 2.2 s | no |
 
 Missed key points:
 
@@ -74,5 +76,9 @@ Missed key points:
 - s23 (plan): For a black-box algo the broker submits an RA registration certificate in its own name.
 - s25 (plan): Unregistered algo orders carry algo ID 99999.
 - s25 (plan): API sessions are logged out daily before the next trading day.
+- s27 (plan): The client's undertaking gives up grievance recourse for losses from the algo's logic.
+- s28 (plan): The exchange's turnaround for empanelment is T+30 working days.
+- s29 (plan): Keep a sound audit trail available for at least 5 years.
+- s29 (plan): Be able to identify the actual user and user ID behind each order.
 
-Before verify, 25 of 110 drafted claims had no citation or no quote found on the cited page; verify repaired or removed them.
+Before verify, 30 of 127 drafted claims had no citation or no quote found on the cited page; verify repaired or removed them.
