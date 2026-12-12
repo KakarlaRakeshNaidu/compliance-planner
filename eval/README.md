@@ -1,0 +1,48 @@
+# Evaluation set
+
+`scenarios.jsonl` holds one scenario per line. Each scenario lists the key points a good answer must cover, where each point belongs in the answer, and which document supports it.
+
+## One line
+
+```json
+{"id": "s20", "kind": "amended", "screening": true,
+ "scenario": "A research analyst firm whose clients are mutual funds ...",
+ "key_points": [
+   {"section": "plan",
+    "point": "Call recordings with institutional investor clients are not mandatory.",
+    "citations": [{"document": "14_SEBI_RA-Regulations_as-of-2026-10-10.pdf", "page": 21,
+                   "quote": "the requirement to maintain call recordings of communications with clients which are institutional investors shall not be mandatory"}]}
+ ]}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | What the scenario tests: `brief` (the assignment's three examples, word for word), `not_allowed` (something the rules forbid), `not_settled` (the documents do not answer it), `amended` (a later document changed or replaced an earlier one), `plan` (steps and conditions). |
+| `screening` | One or two scenarios of each kind, used by the optimizer for its first cheap pass. They are also part of the full set. |
+| `key_points[].section` | Where the point belongs: `plan`, `not_allowed` or `open_questions`. |
+| `key_points[].citations` | The supporting document, page and a verbatim quote. Required for `plan` and `not_allowed` points. An open question may cite the passages that conflict. |
+| `key_points[].absent` | For an open question only: words that appear in no document. This is what "the documents do not say" rests on. |
+
+The set has 29 scenarios: 3 brief, 10 not allowed, 5 not settled, 5 amended and 6 plan. Prompts were not tuned to the three brief examples.
+
+## How the gold was checked
+
+Plain code checks the labels against the indexed page text (`planner/evaluation/gold.py`):
+
+- Every quote must be on its cited page, word for word after normalization (case, spacing, curly quotes, line-break hyphens). A near match or a quote found on another page counts as a failure.
+- No `plan` or `not_allowed` point may cite a superseded document (the 2025 trading software circular and the 2025 edition of the Research Analyst regulations).
+- Every `absent` term is searched as whole words on all pages of all documents and must not be found. This check caught one wrong claim while the set was written: "machine learning" does appear (16 p89 and 16 p229, about reporting by market infrastructure institutions).
+
+What code cannot check is whether a point is the right reading of the rule. A sample of points was listed for human review; see the write-up for which ones were checked.
+
+## The four measures
+
+- **Accuracy.** For each key point, the judge model answers yes or no: does the answer cover this point in the right section? It counts only if the answer also cites the expected document. Accuracy is the share of key points covered. This is the number `optimize --min-quality` compares against. Open questions have no expected document, so for them the section is enough.
+- **Hallucination rate.** The share of claims in the answer that have no citation, whose quote is not on the cited page (checked by code), or whose quote the judge says does not support the claim.
+- **Cost per answer.** Total notional pipeline cost divided by the number of answers. The judge's cost is not included.
+- **Latency.** p50 is the typical answer time. p95 is the time that 95 of 100 answers beat, which shows the slow case.
+
+## Limits
+
+- The optimizer chooses models on this same set and reports results on it, so its numbers are likely to be somewhat better than on new scenarios.
+- A scenario can be answered well with points the gold does not list. Accuracy only measures coverage of the listed points.
