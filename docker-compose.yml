@@ -1,0 +1,44 @@
+services:
+  planner:
+    build: .
+    image: compliance-planner
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    # Paths inside the container. These win over the same names in .env,
+    # which holds paths for running on the host.
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8000"
+      RAW_PATH: data/raw
+      INDEX_PATH: data/index/corpus.sqlite
+      STATE_PATH: data/state/spend.json
+      MODELS_PATH: config/models.yaml
+      SELECTED_PATH: config/selected.yaml
+      PROMPTS_PATH: prompts
+      EMBED_CACHE_PATH: /opt/embed
+    volumes:
+      - ./data/raw:/app/data/raw:ro
+      - ./config:/app/config
+      - ./reports:/app/reports
+      # The index and the spend total survive restarts and rebuilds.
+      - index:/app/data/index
+      - state:/app/data/state
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)
+      interval: 10s
+      timeout: 5s
+      # The first start builds the index, which takes a few minutes.
+      start_period: 300s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  index:
+  state:

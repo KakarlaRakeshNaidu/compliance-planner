@@ -19,10 +19,10 @@ import uvicorn
 from dotenv import find_dotenv, load_dotenv
 from fastapi import FastAPI, Request, Response
 
-from planner.api import logs
 from planner.api.errors import ApiError, error_response, install
 from planner.api.routes import router
 from planner.api.service import Service, build_service
+from planner.core import logs
 from planner.core.settings import Settings
 
 log = logging.getLogger(__name__)

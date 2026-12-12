@@ -11,9 +11,9 @@ import yaml
 from fakes import FakeClock, ScriptedProvider, model_entry, ok, routing, write_pdf
 
 from planner.api.app import MAX_BODY_BYTES, create_app
-from planner.api.logs import JsonFormatter
 from planner.api.schemas import MAX_SCENARIO_CHARS
 from planner.api.service import Service
+from planner.core.logs import JsonFormatter
 from planner.core.settings import Settings
 from planner.core.steps import ANALYZE_MAX_OUTPUT, Prompts, analyze_prompt
 from planner.docs.ingest import build_index

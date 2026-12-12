@@ -18,6 +18,7 @@ from pathlib import Path
 
 from dotenv import find_dotenv, load_dotenv
 
+from planner.core import logs
 from planner.core.settings import Settings
 from planner.docs import chunk, index, model, parse_docx, parse_pdf, registry
 from planner.docs.embed import Embedder, load_embedder
@@ -139,9 +140,7 @@ def main(argv: list[str] | None = None) -> int:
 
     load_dotenv(find_dotenv(usecwd=True))
     settings = Settings.from_env(dict(os.environ))
-    logging.basicConfig(
-        level=settings.log_level, format="%(levelname)s %(name)s %(message)s"
-    )
+    logs.configure(settings.log_level)
     try:
         result = build_index(
             settings.raw_path,
