@@ -338,3 +338,28 @@ def test_reports_and_selection_are_written(tmp_path) -> None:  # type: ignore[no
     # All on one provider: the others follow, cheapest first.
     assert loaded.steps["draft"].fallbacks == [S, L]
     assert selected.read_text().startswith("# Written by optimize.")
+
+
+def output_capped(entry: ModelEntry, per_minute: int) -> ModelEntry:
+    limits = entry.limits.model_copy(update={"output_tokens_per_minute": per_minute})
+    return entry.model_copy(update={"limits": limits})
+
+
+@pytest.mark.anyio
+async def test_a_model_is_searched_only_on_steps_whose_output_it_can_give() -> None:
+    from planner.core.config import ConfigError
+
+    # The dearest model may give 1,000 output tokens a minute: enough to analyze, not to draft.
+    capped = [SMALL, MEDIUM, output_capped(LARGE, 1000)]
+    script = Script({Combo(L, M): (1.0, 1.0)})
+    outcome = await search(script, models=capped).run()
+
+    assert outcome.baseline == Combo(L, M)
+    assert all(combo.draft != L for _, combo in script.made)
+    assert ("screen", Combo(L, S)) in script.made and (
+        "screen",
+        Combo(S, M),
+    ) in script.made
+
+    with pytest.raises(ConfigError):
+        search(script, models=[output_capped(LARGE, 1000)])

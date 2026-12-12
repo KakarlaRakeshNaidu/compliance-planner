@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 
 from planner.core.config import ModelEntry
-from planner.optimize.search import Outcome, Trial
+from planner.optimize.search import Outcome, Trial, capable
 
 CSV_COLUMNS = [
     "stage",
@@ -88,7 +88,11 @@ def selection(
         steps[step] = {
             "model": model,
             "fallbacks": fallbacks(
-                step, model, outcome.survivors.get(step, []), models, cost[step]
+                step,
+                model,
+                outcome.survivors.get(step, []),
+                capable(models, step),
+                cost[step],
             ),
         }
     # Repair is never measured on its own; it follows the draft model.

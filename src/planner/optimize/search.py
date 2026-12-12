@@ -1,7 +1,8 @@
 """Find the cheapest models for analyze and draft that still meet the quality bar.
 
-1. Baseline: the dearest model on both steps, run on the screening subset.
-   If it misses the bar there, say so at once.
+1. Baseline: on each step, the dearest model whose limits let it give that
+   step's full output, run on the screening subset. If it misses the bar
+   there, say so at once.
 2. Swaps: for each step, try every other model while the other step keeps the
    baseline model. A model survives for a step if its screen accuracy is
    within a small margin of the bar.
@@ -20,12 +21,19 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
-from planner.core.config import ModelEntry
+from planner.core.config import ConfigError, ModelEntry
+from planner.core.steps import ANALYZE_MAX_OUTPUT, DRAFT_MAX_OUTPUT, REPAIR_MAX_OUTPUT
 from planner.evaluation.gold import Scenario
 from planner.evaluation.measures import Summary
 from planner.evaluation.runner import EvalRun
 
 SEARCHED = ("analyze", "draft")
+# The most output a step may ask for. Repair runs on the draft model, so the
+# draft step must also fit repair's cap.
+STEP_OUTPUT = {
+    "analyze": ANALYZE_MAX_OUTPUT,
+    "draft": max(DRAFT_MAX_OUTPUT, REPAIR_MAX_OUTPUT),
+}
 
 
 @dataclass(frozen=True)
@@ -102,6 +110,11 @@ def dearest(models: Sequence[ModelEntry]) -> ModelEntry:
     )
 
 
+def capable(models: Sequence[ModelEntry], step: str) -> list[ModelEntry]:
+    """Models whose limits allow one call of the step's full output size."""
+    return [m for m in models if m.fits_output(STEP_OUTPUT[step])]
+
+
 class _Stopped(Exception):
     pass
 
@@ -119,6 +132,10 @@ class Search:
         guard: Guard,
     ) -> None:
         self.models = list(models)
+        self.capable = {step: capable(models, step) for step in SEARCHED}
+        for step, fit in self.capable.items():
+            if not fit:
+                raise ConfigError(f"no configured model can answer the {step} step")
         self.screen = list(screen)
         self.full_set = list(full)
         self.bar = bar
@@ -127,8 +144,11 @@ class Search:
         self.guard = guard
 
     async def run(self) -> Outcome:
-        top = dearest(self.models).id
-        outcome = Outcome(baseline=Combo(top, top))
+        outcome = Outcome(
+            baseline=Combo(
+                dearest(self.capable["analyze"]).id, dearest(self.capable["draft"]).id
+            )
+        )
         try:
             await self._search(outcome)
         except _Stopped as stop:
@@ -155,7 +175,7 @@ class Search:
                     survivors[step].append(baseline.model(step))
 
         for step in SEARCHED:
-            for model in self.models:
+            for model in self.capable[step]:
                 if model.id == baseline.model(step):
                     continue
                 trial = await self._try(
