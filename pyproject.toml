@@ -22,6 +22,7 @@ dependencies = [
 [project.scripts]
 evaluate = "planner.evaluation.cli:main"
 ingest = "planner.docs.ingest:main"
+optimize = "planner.optimize.cli:main"
 serve = "planner.api.app:main"
 
 [project.optional-dependencies]

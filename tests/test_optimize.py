@@ -269,3 +269,72 @@ def test_spent_budget_leaves_less_room() -> None:
     reservation = ledger.reserve(ledger.open_request(1.0), 0.25)
     ledger.settle(reservation, cost_usd=0.4, input_tokens=1, output_tokens=1)
     assert ledger.remaining_usd == pytest.approx(0.6)
+
+
+def trial(stage: str, combo: Combo, accuracy: float, cost: float = 0.001, n: int = 5):  # type: ignore[no-untyped-def]
+    from planner.optimize.search import Trial
+
+    return Trial(stage, combo, n, 0.0, "ran", fake_run(accuracy, n, cost).summary())  # type: ignore[arg-type]
+
+
+def test_fallbacks_put_passing_models_elsewhere_first_then_the_same_provider() -> None:
+    from planner.optimize.report import fallbacks
+
+    models = [
+        priced("a", 1.0, "p1"),
+        priced("b", 2.0, "p1"),
+        priced("c", 3.0, "p2"),
+        priced("d", 0.5, "p2"),
+    ]
+    cost = {"a": 1.0, "b": 2.0, "c": 3.0, "d": 0.5}
+    # c and d are on another provider, but only c passed; b shares a's provider.
+    assert fallbacks("draft", "a", ["a", "c"], models, cost) == ["c", "b"]
+    assert fallbacks("draft", "c", ["a", "c"], models, cost) == ["a", "d"]
+    assert fallbacks("draft", "a", [], models[:1], {"a": 1.0}) == []
+
+
+def test_reports_and_selection_are_written(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    import csv
+
+    from planner.core.config import load_selection
+    from planner.optimize.report import (
+        CSV_COLUMNS,
+        before_after,
+        markdown,
+        write_csv,
+        write_selected,
+    )
+    from planner.optimize.search import Outcome, Trial
+
+    outcome = Outcome(
+        baseline=Combo(L, L), survivors={"analyze": [L, S], "draft": [L, M]}
+    )
+    outcome.trials = [
+        trial("screen", Combo(L, L), 1.0, n=2),
+        Trial("screen", Combo(M, L), 2, 0.5, "skipped", note="skipped: over budget"),
+        trial("full", Combo(L, L), 1.0, cost=0.01),
+        trial("full", Combo(S, M), 0.8, cost=0.002),
+    ]
+    outcome.chosen, outcome.passed = outcome.trials[-1], True
+
+    path = tmp_path / "optimize.csv"
+    write_csv(outcome.trials, path)
+    rows = list(csv.DictReader(path.open(encoding="utf-8")))
+    assert list(rows[0]) == CSV_COLUMNS
+    assert rows[1]["status"] == "skipped" and rows[1]["accuracy"] == ""
+    assert rows[3]["repair"] == M and rows[3]["n_scenarios"] == "5"
+
+    assert before_after(outcome) == (pytest.approx(0.01), pytest.approx(0.002))
+    text = markdown(outcome, 0.8, L)
+    assert "before $0.01000 (baseline), after $0.00200 (chosen)" in text
+
+    cost = {"analyze": {S: 0.1, M: 0.2, L: 0.8}, "draft": {S: 0.1, M: 0.2, L: 0.8}}
+    selected = tmp_path / "selected.yaml"
+    write_selected(selected, outcome, MODELS, cost, 0.8)
+    loaded = load_selection(selected)
+    assert loaded is not None
+    assert loaded.steps["analyze"].model == S and loaded.steps["draft"].model == M
+    assert loaded.steps["repair"] == loaded.steps["draft"]
+    # All on one provider: the others follow, cheapest first.
+    assert loaded.steps["draft"].fallbacks == [S, L]
+    assert selected.read_text().startswith("# Written by optimize.")
