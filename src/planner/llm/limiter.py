@@ -142,6 +142,14 @@ class Limiter:
                     )
                 await self.sleep(wait)
 
+    def wait_s(self, entry: ModelEntry, tokens: int) -> float:
+        """Seconds until a call of this size could start, without taking a place."""
+        quota = self._quota(entry)
+        now = self.clock()
+        if now < quota.blocked_until:
+            return quota.blocked_until - now
+        return max(window.wait_s(tokens, now) for window in quota.windows())
+
     def record(self, grant: Grant, actual_tokens: int) -> None:
         """Replace the estimate with what the provider reported."""
         for use in grant.uses:

@@ -83,6 +83,7 @@ class Router:
         base_delay_s: float = 1.0,
         call_timeout_s: float = 30.0,
         cache: CallCache | None = None,
+        prefer_idle: bool = False,
     ) -> None:
         self.routing = routing
         self.providers = providers
@@ -96,6 +97,9 @@ class Router:
         self.call_timeout_s = call_timeout_s
         # Only evaluation and the optimizer pass a cache; the live service never does.
         self.cache = cache
+        # Only the live service sets this. Evaluation and the optimizer measure
+        # the configured model, so they wait for it instead.
+        self.prefer_idle = prefer_idle
 
     async def call(
         self, step: str, prompt: StepPrompt, budget: RequestBudget, deadline: float
@@ -112,7 +116,10 @@ class Router:
         spent_before = budget.spent_nano
         tried: list[str] = []
         errors: list[ProviderError] = []
-        for entry in self.routing.chain(step):
+        chain = self.routing.chain(step)
+        if self.prefer_idle:
+            chain = self._idle_first(chain, prompt)
+        for entry in chain:
             tried.append(entry.id)
             key = cache_key(entry, prompt)
             if self.cache is not None and (hit := self.cache.get(key)) is not None:
@@ -140,6 +147,21 @@ class Router:
         if self.clock() >= deadline and any(e.timed_out for e in errors):
             raise DeadlineExceeded(f"step {step!r} timed out")
         raise AllModelsFailed(step, tried, errors)
+
+    def _idle_first(
+        self, chain: list[ModelEntry], prompt: StepPrompt
+    ) -> list[ModelEntry]:
+        """Models that can start now, then the rest, each group in configured order.
+
+        A free tier gives each model a small allowance per minute, and one
+        request's steps can use up a model's minute. An idle fallback then
+        answers at once instead of the request waiting for that minute to pass.
+        """
+        tokens = estimate_tokens(prompt) + prompt.max_output_tokens
+        ready = {e.id for e in chain if self.limiter.wait_s(e, tokens) <= 0}
+        return [e for e in chain if e.id in ready] + [
+            e for e in chain if e.id not in ready
+        ]
 
     async def _try_model(
         self,

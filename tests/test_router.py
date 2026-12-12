@@ -371,3 +371,77 @@ async def test_a_cancelled_call_is_charged_its_hold() -> None:
 def test_estimate_is_on_the_safe_side() -> None:
     # About three characters per token overestimates most text a little.
     assert estimate_tokens(StepPrompt("", "x" * 300, 10)) >= 100
+
+
+def paced_router(
+    providers: dict[str, ScriptedProvider], clock: FakeClock, *, prefer_idle: bool
+) -> tuple[Router, Ledger]:
+    """Each model takes one PROMPT-sized call per minute."""
+    per_call = estimate_tokens(PROMPT) + PROMPT.max_output_tokens
+    entries = [
+        model_entry(name, provider="p", tokens_per_minute=per_call)
+        for name in providers
+    ]
+    ledger = Ledger(total_budget_usd=10.0)
+    router = Router(
+        routing(entries, {"draft": list(providers)}),
+        providers,
+        ledger,
+        Limiter(clock=clock, sleep=clock.sleep),
+        clock=clock,
+        sleep=clock.sleep,
+        rng=lambda: 0.0,
+        prefer_idle=prefer_idle,
+    )
+    return router, ledger
+
+
+@pytest.mark.anyio
+async def test_an_idle_fallback_answers_instead_of_waiting_for_a_busy_model() -> None:
+    clock = FakeClock()
+    a, b = ScriptedProvider([ok()]), ScriptedProvider([ok()])
+    router, ledger = paced_router({"a": a, "b": b}, clock, prefer_idle=True)
+
+    first = await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
+    second = await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
+
+    assert (first.model_id, second.model_id) == ("a", "b")
+    assert clock.slept == []
+
+
+@pytest.mark.anyio
+async def test_without_prefer_idle_the_configured_model_is_waited_for() -> None:
+    clock = FakeClock()
+    a, b = ScriptedProvider([ok()]), ScriptedProvider([ok()])
+    router, ledger = paced_router({"a": a, "b": b}, clock, prefer_idle=False)
+
+    await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
+    second = await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
+
+    assert second.model_id == "a"
+    assert len(b.calls) == 0
+    assert clock.slept and clock.slept[0] > 0
+
+
+@pytest.mark.anyio
+async def test_when_every_model_is_busy_the_configured_order_is_kept() -> None:
+    clock = FakeClock()
+    a, b = ScriptedProvider([ok()]), ScriptedProvider([ok()])
+    router, ledger = paced_router({"a": a, "b": b}, clock, prefer_idle=True)
+
+    for _ in range(2):
+        await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
+    third = await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
+
+    assert third.model_id == "a"
+    assert clock.slept
+
+
+def test_peeking_at_the_wait_takes_no_place_in_the_window() -> None:
+    clock = FakeClock()
+    entry = model_entry("a", tokens_per_minute=100)
+    limiter = Limiter(clock=clock, sleep=clock.sleep)
+
+    assert limiter.wait_s(entry, 100) == 0
+    assert limiter.wait_s(entry, 100) == 0
+    assert limiter.wait_s(entry, 101) == 60
