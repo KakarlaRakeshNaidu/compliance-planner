@@ -81,6 +81,10 @@ class Ledger:
     def committed_usd(self) -> float:
         return (self.spent_nano + self.reserved_nano) / NANO
 
+    @property
+    def remaining_usd(self) -> float:
+        return max(self.total_nano - self.spent_nano - self.reserved_nano, 0) / NANO
+
     def open_request(self, cap_usd: float) -> RequestBudget:
         return RequestBudget(cap_nano=to_nano(cap_usd))
 

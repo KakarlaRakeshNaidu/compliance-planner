@@ -80,6 +80,9 @@ class EvalRun:
     results: list[ScenarioResult] = field(default_factory=list)
     stopped_because: str | None = None
     judge_cost_usd: float = 0.0
+    judge_calls: int = 0
+    judge_input_tokens: int = 0
+    judge_output_tokens: int = 0
 
     @property
     def complete(self) -> bool:
@@ -129,6 +132,9 @@ class Evaluator:
                 except RunStopped:
                     pass
         run.judge_cost_usd = self.judge.spent_usd
+        run.judge_calls = self.judge.calls
+        run.judge_input_tokens = self.judge.input_tokens
+        run.judge_output_tokens = self.judge.output_tokens
         return run
 
     async def _plan(self, scenario: Scenario) -> ScenarioResult:
