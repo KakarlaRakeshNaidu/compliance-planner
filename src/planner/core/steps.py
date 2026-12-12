@@ -66,7 +66,7 @@ class Prompts:
     def load(cls, folder: Path) -> Prompts:
         return cls(
             *(
-                _template(folder / f"{name}.md")
+                load_template(folder / f"{name}.md")
                 for name in ("analyze", "draft", "repair")
             )
         )
@@ -84,11 +84,11 @@ class _AnalysisReply(BaseModel):
 
 
 def analyze_prompt(prompts: Prompts, scenario: str) -> StepPrompt:
-    return prompts.analyze.render(ANALYZE_MAX_OUTPUT, scenario=_as_data(scenario))
+    return prompts.analyze.render(ANALYZE_MAX_OUTPUT, scenario=as_data(scenario))
 
 
 def parse_analysis(text: str) -> Analysis:
-    reply = _validated(_AnalysisReply, _json(text))
+    reply = _validated(_AnalysisReply, parse_json(text))
     terms = [term.strip() for term in reply.search_terms if term.strip()]
     return Analysis(search_terms=terms, about_change=reply.about_change)
 
@@ -98,7 +98,7 @@ def draft_prompt(
 ) -> StepPrompt:
     return prompts.draft.render(
         DRAFT_MAX_OUTPUT,
-        scenario=_as_data(scenario),
+        scenario=as_data(scenario),
         passages=render_passages(passages),
     )
 
@@ -114,7 +114,7 @@ def repair_prompt(
     of the draft's instead of carrying the whole earlier answer."""
     return prompts.repair.render(
         REPAIR_MAX_OUTPUT,
-        scenario=_as_data(scenario),
+        scenario=as_data(scenario),
         passages=render_passages(passages),
         items=failed.model_dump_json(indent=1, exclude={"open_questions"}),
         problems="\n".join(f"- {problem}" for problem in problems),
@@ -133,7 +133,7 @@ def retry_prompt(
 def parse_answer(text: str) -> Answer:
     """The draft or repair reply as an Answer. Keys the schema lacks are dropped,
     so a model adding a stray field does not cost a repair round."""
-    return _validated(Answer, _known_keys(_json(text)))
+    return _validated(Answer, _known_keys(parse_json(text)))
 
 
 def render_passages(passages: list[Passage]) -> str:
@@ -143,12 +143,12 @@ def render_passages(passages: list[Passage]) -> str:
     )
 
 
-def _as_data(scenario: str) -> str:
+def as_data(scenario: str) -> str:
     """Keep the scenario inside its tags even if it contains a closing tag."""
     return re.sub(r"</\s*scenario\s*>", "</ scenario>", scenario, flags=re.IGNORECASE)
 
 
-def _json(text: str) -> dict[str, Any]:
+def parse_json(text: str) -> dict[str, Any]:
     try:
         return extract_json(text)
     except JsonNotFound as error:
@@ -195,7 +195,7 @@ def _pick(item: Any, keys: tuple[str, ...]) -> Any:
     return picked
 
 
-def _template(path: Path) -> Template:
+def load_template(path: Path) -> Template:
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as error:
