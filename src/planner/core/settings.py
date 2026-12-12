@@ -18,6 +18,9 @@ class Settings:
     # One provider call; shorter than the request so a hung call leaves time to fall back.
     call_timeout_s: float = 30.0
     log_level: str = "INFO"
+    # Local runs listen on this machine only; the container sets HOST=0.0.0.0.
+    host: str = "127.0.0.1"
+    port: int = 8000
     draft_context_tokens: int = 3500
     models_path: Path = Path("config/models.yaml")
     selected_path: Path = Path("config/selected.yaml")
@@ -47,6 +50,8 @@ class Settings:
             ),
             call_timeout_s=_positive_float(env, "CALL_TIMEOUT_S", cls.call_timeout_s),
             log_level=level,
+            host=env.get("HOST") or cls.host,
+            port=_port(env, "PORT", cls.port),
             draft_context_tokens=int(
                 _positive_float(env, "DRAFT_CONTEXT_TOKENS", cls.draft_context_tokens)
             ),
@@ -85,3 +90,12 @@ def _positive_float(env: dict[str, str], name: str, default: float) -> float:
 def _path(env: dict[str, str], name: str, default: Path) -> Path:
     raw = env.get(name)
     return Path(raw) if raw else default
+
+
+def _port(env: dict[str, str], name: str, default: int) -> int:
+    raw = env.get(name)
+    if raw is None or raw == "":
+        return default
+    if not raw.isdigit() or not 0 < int(raw) < 65536:
+        raise ConfigError(f"{name} must be a port number, got {raw!r}")
+    return int(raw)

@@ -238,6 +238,8 @@ def test_settings_read_from_the_environment() -> None:
             "LOG_LEVEL": "debug",
             "DRAFT_CONTEXT_TOKENS": "1200",
             "MODELS_PATH": "custom/models.yaml",
+            "HOST": "0.0.0.0",
+            "PORT": "9000",
         }
     )
 
@@ -249,6 +251,7 @@ def test_settings_read_from_the_environment() -> None:
     assert settings.draft_context_tokens == 1200
     assert settings.models_path == Path("custom/models.yaml")
     assert settings.selected_path == Path("config/selected.yaml")
+    assert (settings.host, settings.port) == ("0.0.0.0", 9000)
 
 
 def test_settings_reject_unusable_values() -> None:
@@ -256,6 +259,9 @@ def test_settings_reject_unusable_values() -> None:
         Settings.from_env({"TOTAL_BUDGET_USD": "-1"})
     with pytest.raises(ConfigError):
         Settings.from_env({"PER_REQUEST_MAX_USD": "cheap"})
+    for port in ("0", "70000", "http"):
+        with pytest.raises(ConfigError):
+            Settings.from_env({"PORT": port})
 
 
 @pytest.mark.parametrize(
