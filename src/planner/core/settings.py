@@ -21,6 +21,7 @@ class Settings:
     draft_context_tokens: int = 3500
     models_path: Path = Path("config/models.yaml")
     selected_path: Path = Path("config/selected.yaml")
+    prompts_path: Path = Path("prompts")
     raw_path: Path = Path("data/raw")
     documents_path: Path = Path("config/documents.yaml")
     index_path: Path = Path("data/index/corpus.sqlite")
@@ -51,6 +52,7 @@ class Settings:
             ),
             models_path=_path(env, "MODELS_PATH", cls.models_path),
             selected_path=_path(env, "SELECTED_PATH", cls.selected_path),
+            prompts_path=_path(env, "PROMPTS_PATH", cls.prompts_path),
             raw_path=_path(env, "RAW_PATH", cls.raw_path),
             documents_path=_path(env, "DOCUMENTS_PATH", cls.documents_path),
             index_path=_path(env, "INDEX_PATH", cls.index_path),
