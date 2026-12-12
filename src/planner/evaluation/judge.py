@@ -111,6 +111,10 @@ class Judge:
         self.template = template
         # What every judge reply cost, replays included; kept out of cost per answer.
         self.spent_usd = 0.0
+        # Tokens over every judge reply, so the optimizer can estimate its next run.
+        self.calls = 0
+        self.input_tokens = 0
+        self.output_tokens = 0
 
     @classmethod
     def load(cls, router: Router, prompts_path: Path) -> Judge:
@@ -171,6 +175,9 @@ class Judge:
                 )
             result = await self.router.call(JUDGE_STEP, asked, budget, deadline)
             self.spent_usd += result.cost_usd
+            self.calls += 1
+            self.input_tokens += result.input_tokens
+            self.output_tokens += result.output_tokens
             try:
                 return parse_judgement(result.text, point_ids, claim_ids)
             except StepOutputError as error:

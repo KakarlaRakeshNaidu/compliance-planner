@@ -211,6 +211,8 @@ async def test_invented_quote_is_repaired_once(index: Path) -> None:
         "repair",
     ]
     assert (outcome.citations_checked, outcome.citations_failed) == (2, 1)
+    # Repair runs on the draft model, so its tokens count under draft.
+    assert outcome.step_tokens == {"analyze": (100, 20), "draft": (200, 40)}
 
 
 @pytest.mark.anyio

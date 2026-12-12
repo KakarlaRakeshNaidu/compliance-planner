@@ -72,6 +72,7 @@ class ScenarioResult:
     repaired: bool = False
     # (claims, claims failing the code check) in the draft before verify.
     raw_draft: tuple[int, int] | None = None
+    step_tokens: dict[str, tuple[int, int]] = field(default_factory=dict)
 
 
 @dataclass
@@ -206,6 +207,7 @@ def _answered(
         response=outcome.response,
         queued_ms=outcome.queued_ms,
         repaired=outcome.repaired,
+        step_tokens=outcome.step_tokens,
         raw_draft=(
             raw_draft_flags(outcome.draft, verifier)
             if outcome.draft is not None

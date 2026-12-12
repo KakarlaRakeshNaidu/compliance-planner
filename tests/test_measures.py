@@ -172,6 +172,11 @@ async def test_one_judge_call_scores_points_and_claims() -> None:
     scored = await setup.score(ANSWER, [point("plan"), point("open_questions", ())])
 
     assert len(setup.provider.calls) == 1
+    assert (setup.judge.calls, setup.judge.input_tokens, setup.judge.output_tokens) == (
+        1,
+        100,
+        20,
+    )
     user = setup.provider.calls[0].user
     # Only claims that passed the code check go to the judge.
     assert "Claims to check: P1, N1" in user

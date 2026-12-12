@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from planner.api.schemas import (
     Answer,
@@ -77,6 +77,9 @@ class PlanOutcome:
     draft: Answer | None = None
     # Time the steps waited for a model's per-minute window (see StepResult).
     queued_ms: int = 0
+    # Tokens (input, output) per searched step; repair counts under "draft"
+    # because it uses the draft model. The optimizer estimates runs from these.
+    step_tokens: dict[str, tuple[int, int]] = field(default_factory=dict)
 
 
 @dataclass
@@ -96,10 +99,17 @@ class _Run:
     replayed_nano: int = 0
     replayed_input: int = 0
     replayed_output: int = 0
+    step_tokens: dict[str, tuple[int, int]] = field(default_factory=dict)
 
     def took(self, step: str, result: StepResult) -> None:
         self.models.append(ModelUsed(step=step, model=result.model_id))
         self.queued_ms += result.queued_ms
+        key = "draft" if step == "repair" else step
+        seen_in, seen_out = self.step_tokens.get(key, (0, 0))
+        self.step_tokens[key] = (
+            seen_in + result.input_tokens,
+            seen_out + result.output_tokens,
+        )
         if result.cached:
             self.replayed_ms += result.latency_ms
             self.replayed_nano += round(result.cost_usd * NANO)
@@ -266,6 +276,7 @@ class Planner:
             moved_to_open_questions=len(verdict.problems),
             draft=run.draft,
             queued_ms=run.queued_ms,
+            step_tokens=run.step_tokens,
         )
 
 
