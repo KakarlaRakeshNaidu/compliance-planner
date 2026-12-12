@@ -117,6 +117,7 @@ class Planner:
         *,
         context_tokens: int,
         clock: Callable[[], float] = time.monotonic,
+        stop_on_quota: bool = False,
     ) -> None:
         self.router = router
         self.retriever = retriever
@@ -124,6 +125,11 @@ class Planner:
         self.prompts = prompts
         self.context_tokens = context_tokens
         self.clock = clock
+        # The service answers with what it has when analyze or repair cannot
+        # run. Evaluation sets this instead: a step skipped only because a
+        # quota or the total budget ran out would score an answer the model
+        # never gave, so the error goes up and the run stops and resumes later.
+        self.stop_on_quota = stop_on_quota
 
     async def plan(
         self, scenario: str, budget: RequestBudget, deadline: float
@@ -162,6 +168,8 @@ class Planner:
             )
             analysis = parse_analysis(result.text)
         except (AllModelsFailed, StepOutputError) as error:
+            if self.stop_on_quota and out_of_quota(error):
+                raise
             log.warning(
                 "analyze failed, searching with the scenario alone: %s", _why(error)
             )
@@ -193,6 +201,8 @@ class Planner:
         try:
             result = await self.router.call("repair", prompt, budget, deadline)
         except (AllModelsFailed, BudgetExceeded, DeadlineExceeded) as error:
+            if self.stop_on_quota and out_of_quota(error):
+                raise
             log.warning("repair skipped, keeping the verified draft: %s", _why(error))
             return first
         run.took("repair", result)
@@ -262,6 +272,13 @@ class Planner:
 def _describe(problem: Problem) -> str:
     label = "plan step" if problem.section == "plan" else "not_allowed item"
     return f"{label} {problem.text!r}: {'; '.join(problem.reasons)}"
+
+
+def out_of_quota(error: Exception) -> bool:
+    """Every model was rate limited, or the total budget is spent."""
+    if isinstance(error, BudgetExceeded):
+        return error.scope == "total"
+    return isinstance(error, AllModelsFailed) and error.rate_limited
 
 
 def _why(error: Exception) -> str:

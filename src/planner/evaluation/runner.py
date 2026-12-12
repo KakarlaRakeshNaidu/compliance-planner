@@ -19,7 +19,12 @@ from typing import Literal
 
 from planner.api.schemas import Answer, PlanResponse
 from planner.core.config import STEPS, Routing, StepRoute
-from planner.core.pipeline import ModelOutputInvalid, Planner, PlanOutcome
+from planner.core.pipeline import (
+    ModelOutputInvalid,
+    Planner,
+    PlanOutcome,
+    out_of_quota,
+)
 from planner.evaluation.gold import Scenario
 from planner.evaluation.judge import JUDGE_STEP, Judge, JudgeFailed
 from planner.evaluation.measures import (
@@ -217,9 +222,7 @@ def _not_judged(planned: ScenarioResult, error: Exception) -> Scored:
 
 def _is_stop(error: Exception) -> bool:
     """Waiting will not fix these within a run: stop and resume later."""
-    if isinstance(error, BudgetExceeded):
-        return error.scope == "total"
-    return isinstance(error, AllModelsFailed) and error.rate_limited
+    return out_of_quota(error)
 
 
 def _reason(error: Exception) -> str:

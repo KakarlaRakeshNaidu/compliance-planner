@@ -19,10 +19,10 @@ from planner.core.pipeline import NO_PASSAGES, ModelOutputInvalid, Planner
 from planner.core.steps import Prompts
 from planner.docs.ingest import build_index
 from planner.docs.retrieve import Retriever
-from planner.llm.base import Unauthorized
+from planner.llm.base import RateLimited, Unauthorized
 from planner.llm.ledger import BudgetExceeded, Ledger
 from planner.llm.limiter import Limiter
-from planner.llm.router import Router
+from planner.llm.router import AllModelsFailed, Router
 from planner.verify.citations import Verifier
 
 PROMPTS = Path(__file__).parents[1] / "prompts"
@@ -114,6 +114,7 @@ class Setup:
         draft: list,
         repair: list,
         cap_usd: float = 1.0,
+        stop_on_quota: bool = False,
     ) -> None:  # type: ignore[type-arg]
         self.clock = FakeClock()
         self.providers = {
@@ -140,6 +141,7 @@ class Setup:
             Prompts.load(PROMPTS),
             context_tokens=2000,
             clock=self.clock,
+            stop_on_quota=stop_on_quota,
         )
         self.budget = self.ledger.open_request(cap_usd)
 
@@ -381,3 +383,45 @@ async def test_replayed_steps_report_what_they_first_cost(
         first.output_tokens,
     )
     assert again.latency_ms == first.latency_ms == 3000
+
+
+DAILY = RateLimited("tokens per day reached", retry_after_s=None, daily=True)
+
+
+@pytest.mark.anyio
+async def test_the_service_answers_without_analyze_when_its_quota_is_gone(
+    index: Path,
+) -> None:
+    setup = Setup(index, [DAILY], [ok(answer())], [ok("unused")])
+    outcome = await setup.run()
+    assert outcome.response.plan and outcome.analysis.search_terms == []
+
+
+@pytest.mark.anyio
+async def test_evaluation_stops_instead_of_skipping_a_step_for_quota(
+    index: Path,
+) -> None:
+    analyze_gone = Setup(
+        index, [DAILY], [ok(answer())], [ok("unused")], stop_on_quota=True
+    )
+    with pytest.raises(AllModelsFailed):
+        await analyze_gone.run()
+    assert analyze_gone.calls("d") == 0
+
+    invented = answer(quote="the broker must file a declaration every single month")
+    repair_gone = Setup(
+        index, [ok(ANALYSIS)], [ok(invented)], [DAILY], stop_on_quota=True
+    )
+    with pytest.raises(AllModelsFailed):
+        await repair_gone.run()
+
+
+@pytest.mark.anyio
+async def test_evaluation_still_falls_back_when_analyze_replies_badly(
+    index: Path,
+) -> None:
+    setup = Setup(
+        index, [ok("not json")], [ok(answer())], [ok("unused")], stop_on_quota=True
+    )
+    outcome = await setup.run()
+    assert outcome.response.plan and outcome.analysis.search_terms == []

@@ -120,6 +120,7 @@ async def evaluate(
             verifier,
             Prompts.load(settings.prompts_path),
             context_tokens=settings.draft_context_tokens,
+            stop_on_quota=True,
         )
         evaluator = Evaluator(
             planner,

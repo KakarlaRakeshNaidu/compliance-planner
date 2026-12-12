@@ -59,13 +59,14 @@ class Stack:
         self,
         index: Path,  # noqa: F811
         *,
+        analyze: list | None = None,  # type: ignore[type-arg]
         draft: list | None = None,  # type: ignore[type-arg]
         total_usd: float = 10.0,
         cache: CallCache | None = None,
     ) -> None:
         self.clock = FakeClock()
         self.providers = {
-            "a": ScriptedProvider([ok(ANALYSIS)]),
+            "a": ScriptedProvider(analyze or [ok(ANALYSIS)]),
             "d": ScriptedProvider(
                 draft or [ok(answer())], clock=self.clock, takes_s=2.0
             ),
@@ -95,6 +96,7 @@ class Stack:
             Prompts.load(PROMPTS),
             context_tokens=2000,
             clock=self.clock,
+            stop_on_quota=True,
         )
         self.evaluator = Evaluator(
             planner,
@@ -226,3 +228,15 @@ def test_scenarios_can_be_narrowed_to_the_screen_or_by_id() -> None:
         pick(every, False, "s9")
     with pytest.raises(GoldError):
         pick(every, True, "s2")
+
+
+@pytest.mark.anyio
+async def test_analyze_out_of_quota_stops_the_run_instead_of_a_weaker_answer(
+    index: Path,  # noqa: F811
+) -> None:
+    daily = RateLimited("tokens per day reached", retry_after_s=None, daily=True)
+    stack = Stack(index, analyze=[daily])
+    run = await stack.evaluator.run([scenario("s1")])
+
+    assert not run.complete and run.results == []
+    assert stack.calls("d") == 0
