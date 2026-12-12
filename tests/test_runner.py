@@ -145,6 +145,7 @@ async def test_a_quota_gone_for_the_day_stops_the_run(index: Path) -> None:  # n
 
     assert not run.complete and run.results == []
     assert "s1" in (run.stopped_because or "")
+    assert "tokens per day reached" in (run.stopped_because or "")
 
 
 @pytest.mark.anyio

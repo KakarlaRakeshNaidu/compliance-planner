@@ -134,7 +134,7 @@ class Evaluator:
             )
         except (AllModelsFailed, BudgetExceeded) as error:
             if _is_stop(error):
-                raise RunStopped(f"{scenario.id}: {error}") from error
+                raise RunStopped(f"{scenario.id}: {_reason(error)}") from error
             return self._failed(scenario, error, budget.spent_usd, started)
         except (ModelOutputInvalid, DeadlineExceeded) as error:
             return self._failed(scenario, error, budget.spent_usd, started)
@@ -175,7 +175,9 @@ class Evaluator:
             )
         except (AllModelsFailed, BudgetExceeded) as error:
             if _is_stop(error):
-                raise RunStopped(f"judge on {planned.scenario.id}: {error}") from error
+                raise RunStopped(
+                    f"judge on {planned.scenario.id}: {_reason(error)}"
+                ) from error
             scored = _not_judged(planned, error)
         except (JudgeFailed, DeadlineExceeded) as error:
             scored = _not_judged(planned, error)
@@ -218,3 +220,10 @@ def _is_stop(error: Exception) -> bool:
     if isinstance(error, BudgetExceeded):
         return error.scope == "total"
     return isinstance(error, AllModelsFailed) and error.rate_limited
+
+
+def _reason(error: Exception) -> str:
+    """The error with each model's own message, so a stop says which limit was hit."""
+    if isinstance(error, AllModelsFailed):
+        return f"{error} [{'; '.join(str(e) for e in error.errors)}]"
+    return str(error)
