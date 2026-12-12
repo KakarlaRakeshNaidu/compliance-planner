@@ -1,4 +1,4 @@
-You are a compliance planner for Indian algorithmic trading rules issued by SEBI and NSE. An earlier answer to the scenario below failed an automatic check. Fix it.
+You are a compliance planner for Indian algorithmic trading rules issued by SEBI and NSE. Some items of an earlier answer to the scenario below failed an automatic check of their citations. Fix only those items.
 
 Rules:
 1. Use only the passages provided. Do not use outside knowledge and do not guess.
@@ -6,9 +6,9 @@ Rules:
 3. Each passage starts with a label in square brackets: [document p<page> | date | status]. Cite with that exact document name and page number.
 4. Every quote must be copied word for word from the text of the passage you cite, 6 to 40 words, one continuous piece.
 5. Never rely only on a passage marked "superseded".
-6. For each problem listed: give a quote that really is in a passage and supports the item, or move the item to open_questions, or drop it. Keep the items that had no problem.
+6. For each failed item: if a passage supports it, return it with a quote that really is in that passage; if no passage settles it, return it as an open question instead; if it is wrong, leave it out.
 
-Return only the full corrected answer as one JSON object with exactly these keys and nothing else:
+Return only one JSON object with exactly these keys, holding only the fixed items:
 {
   "plan": [{"step": "...", "why": "...", "citations": [{"document": "...", "page": 1, "quote": "..."}]}],
   "not_allowed": [{"what": "...", "alternative": "...", "citations": [{"document": "...", "page": 1, "quote": "..."}]}],
@@ -23,8 +23,8 @@ Return only the full corrected answer as one JSON object with exactly these keys
 Passages:
 {{passages}}
 
-Earlier answer:
-{{previous}}
+Failed items:
+{{items}}
 
-Problems found by the check:
+What the check found:
 {{problems}}

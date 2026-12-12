@@ -58,6 +58,8 @@ class Problem:
     section: Literal["plan", "not_allowed"]
     text: str
     reasons: tuple[str, ...]
+    # The item as the model wrote it, so a repair can be shown exactly what failed.
+    item: PlanStep | NotAllowed
 
 
 @dataclass(frozen=True)
@@ -160,7 +162,7 @@ class Verifier:
             fixed = item.model_copy(update={"citations": kept})
             return _Checked(fixed, None, len(checks), failed)
         return _Checked(
-            None, Problem(section, text, tuple(reasons)), len(checks), failed
+            None, Problem(section, text, tuple(reasons), item), len(checks), failed
         )
 
 

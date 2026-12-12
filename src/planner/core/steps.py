@@ -21,12 +21,12 @@ from planner.llm.base import StepPrompt
 
 USER_MARKER = "\n=== user ===\n"
 # Output caps per step. Reasoning models spend part of the cap thinking, so
-# the draft cap leaves room for that plus a full answer.
+# the draft cap leaves room for that plus a full answer. Repair rewrites only
+# the failed items, so it needs less. The limiter reserves prompt + cap against
+# the model's tokens per minute, so these also decide whether a call fits.
 ANALYZE_MAX_OUTPUT = 400
-DRAFT_MAX_OUTPUT = 3000
-REPAIR_MAX_OUTPUT = 3000
-# How much of an unreadable earlier reply the repair step is shown.
-PREVIOUS_REPLY_CHARS = 6000
+DRAFT_MAX_OUTPUT = 2500
+REPAIR_MAX_OUTPUT = 1500
 _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 
 
@@ -107,16 +107,27 @@ def repair_prompt(
     prompts: Prompts,
     scenario: str,
     passages: list[Passage],
-    previous: str,
+    failed: Answer,
     problems: list[str],
 ) -> StepPrompt:
+    """Ask again for the failed items only, so the prompt stays about the size
+    of the draft's instead of carrying the whole earlier answer."""
     return prompts.repair.render(
         REPAIR_MAX_OUTPUT,
         scenario=_as_data(scenario),
         passages=render_passages(passages),
-        previous=previous[:PREVIOUS_REPLY_CHARS],
+        items=failed.model_dump_json(indent=1, exclude={"open_questions"}),
         problems="\n".join(f"- {problem}" for problem in problems),
     )
+
+
+def retry_prompt(
+    prompts: Prompts, scenario: str, passages: list[Passage], reason: str
+) -> StepPrompt:
+    """The draft prompt again, with why the first reply could not be used."""
+    prompt = draft_prompt(prompts, scenario, passages)
+    note = f"\n\nYour earlier reply could not be used ({reason}). Reply with only the JSON object."
+    return StepPrompt(prompt.system, prompt.user + note, prompt.max_output_tokens)
 
 
 def parse_answer(text: str) -> Answer:

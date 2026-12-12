@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
-# About 1,300 tokens: room for a detailed scenario, not for pasting documents in.
-MAX_SCENARIO_CHARS = 4000
+# About 500 words: room for a detailed scenario, not for pasting documents in.
+# It also keeps a full draft prompt inside an 8,000 tokens-per-minute window.
+MAX_SCENARIO_CHARS = 3000
 
 
 class _Shape(BaseModel):

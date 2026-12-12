@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
+from planner.api.schemas import MAX_SCENARIO_CHARS, Answer
 from planner.core.json_extract import JsonNotFound, extract_json
 from planner.core.steps import (
     ANALYZE_MAX_OUTPUT,
@@ -18,8 +20,10 @@ from planner.core.steps import (
     parse_analysis,
     parse_answer,
     repair_prompt,
+    retry_prompt,
 )
 from planner.docs.retrieve import Passage
+from planner.llm.router import estimate_tokens
 
 PROMPTS = Path(__file__).parents[1] / "prompts"
 GOOD = {
@@ -150,16 +154,61 @@ def test_draft_prompt_shows_labelled_numbered_passages() -> None:
     assert "{{" not in prompt.user
 
 
-def test_repair_prompt_lists_problems_and_the_earlier_reply() -> None:
+def test_repair_prompt_shows_only_the_failed_items_and_the_problems() -> None:
+    failed = Answer.model_validate({"plan": GOOD["plan"]})
     prompt = repair_prompt(
         Prompts.load(PROMPTS),
         "s",
         [passage()],
-        "x" * 10_000,
-        ["plan 'A': no citation supports it"],
+        failed,
+        ["plan step 'A': no citation supports it"],
     )
-    assert "- plan 'A': no citation supports it" in prompt.user
-    assert "x" * 6000 in prompt.user and "x" * 6001 not in prompt.user
+    assert "- plan step 'A': no citation supports it" in prompt.user
+    assert '"step": "Register the algo"' in prompt.user
+    assert "open_questions" not in prompt.user.split("Failed items:")[1]
+
+
+def test_retry_prompt_is_the_draft_plus_the_reason() -> None:
+    prompts = Prompts.load(PROMPTS)
+    draft = draft_prompt(prompts, "s", [passage()])
+    retry = retry_prompt(prompts, "s", [passage()], "the reply holds no JSON object")
+    assert retry.system == draft.system
+    assert retry.user.startswith(draft.user)
+    assert "could not be used (the reply holds no JSON object)" in retry.user
+
+
+def test_full_size_prompts_fit_the_smallest_per_minute_token_limit() -> None:
+    """The limiter refuses a call larger than a model's tokens-per-minute window,
+    so a full context plus the output cap must fit the tightest configured model."""
+    models = yaml.safe_load((PROMPTS.parent / "config" / "models.yaml").read_text())[
+        "models"
+    ]
+    smallest = min(m["limits"]["tokens_per_minute"] for m in models)
+    full = [
+        Passage(
+            f"d.pdf#p{n}c1",
+            "d.pdf",
+            n,
+            "",
+            "word " * 180,
+            f"d.pdf p{n} | dated 2026-01-01 | in force",
+        )
+        for n in range(1, 40)
+    ]
+
+    budget, kept = 3500, []
+    for p in full:
+        if sum(x.tokens() for x in kept) + p.tokens() <= budget:
+            kept.append(p)
+    prompts = Prompts.load(PROMPTS)
+    failed = Answer.model_validate(GOOD)
+    long_scenario = "x" * MAX_SCENARIO_CHARS
+    for prompt in (
+        draft_prompt(prompts, long_scenario, kept),
+        retry_prompt(prompts, long_scenario, kept, "reason"),
+        repair_prompt(prompts, long_scenario, kept, failed, ["problem"] * 5),
+    ):
+        assert estimate_tokens(prompt) + prompt.max_output_tokens < smallest
 
 
 def test_template_needs_exactly_its_placeholders(tmp_path: Path) -> None:
