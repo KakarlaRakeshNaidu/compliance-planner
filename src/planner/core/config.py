@@ -38,6 +38,9 @@ class Limits(BaseModel):
     # Free tiers also cap the day. Absent means the day is not capped.
     requests_per_day: int | None = Field(default=None, gt=0)
     tokens_per_day: int | None = Field(default=None, gt=0)
+    # Some providers also cap output tokens per minute and refuse any single
+    # call whose max_tokens is above it.
+    output_tokens_per_minute: int | None = Field(default=None, gt=0)
 
 
 class ModelEntry(BaseModel):
@@ -73,6 +76,11 @@ class ModelEntry(BaseModel):
     @property
     def group(self) -> str:
         return self.quota_group or self.id
+
+    def fits_output(self, max_output_tokens: int) -> bool:
+        """Whether one call may ask for this many output tokens at all."""
+        limit = self.limits.output_tokens_per_minute
+        return limit is None or max_output_tokens <= limit
 
     def cost_usd(self, input_tokens: int, output_tokens: int) -> float:
         price = self.price_per_million_tokens

@@ -192,3 +192,32 @@ async def test_twenty_five_parallel_callers_stay_within_limits() -> None:
         window = [t for when, t in log if start <= when < start + 60]
         assert len(window) <= 10
         assert sum(window) <= 8000
+
+
+@pytest.mark.anyio
+async def test_output_tokens_per_minute_are_paced_and_corrected() -> None:
+    clock = FakeClock()
+    limiter = Limiter(clock=clock, sleep=clock.sleep)
+    entry = model(output_tokens_per_minute=1000)
+
+    with pytest.raises(TooLarge):
+        await limiter.acquire(
+            entry, tokens=3000, deadline=clock() + FAR, output_tokens=1200
+        )
+
+    first = await limiter.acquire(
+        entry, tokens=2000, deadline=clock() + FAR, output_tokens=800
+    )
+    # The reply used only 100 of its 800, so a second 800 fits at once.
+    limiter.record(first, 1300, output_tokens=100)
+    await limiter.acquire(entry, tokens=2000, deadline=clock() + FAR, output_tokens=800)
+    assert clock.slept == []
+
+    await limiter.acquire(entry, tokens=2000, deadline=clock() + FAR, output_tokens=800)
+    assert clock.slept == [60.0]
+
+
+def test_a_model_fits_an_output_cap_only_within_its_limit() -> None:
+    assert model().fits_output(2500)
+    assert model(output_tokens_per_minute=1000).fits_output(800)
+    assert not model(output_tokens_per_minute=1000).fits_output(2500)

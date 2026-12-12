@@ -131,12 +131,12 @@ async def test_a_run_scores_every_answer_and_keeps_the_judge_apart(index: Path) 
 
 @pytest.mark.anyio
 async def test_a_spent_budget_stops_the_run_and_keeps_what_it_has(index: Path) -> None:  # noqa: F811
-    stack = Stack(index, total_usd=0.02)
+    stack = Stack(index, total_usd=0.01)
     run = await stack.evaluator.run([scenario(f"s{n}") for n in range(1, 30)])
 
     assert not run.complete and "budget" in (run.stopped_because or "")
     assert 0 < len(run.results) < 29
-    assert stack.ledger.spent_usd <= 0.02
+    assert stack.ledger.spent_usd <= 0.01
 
 
 @pytest.mark.anyio

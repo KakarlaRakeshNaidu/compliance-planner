@@ -186,7 +186,10 @@ class Router:
             waiting_since = self.clock()
             try:
                 grant = await self.limiter.acquire(
-                    entry, estimate_in + prompt.max_output_tokens, deadline
+                    entry,
+                    estimate_in + prompt.max_output_tokens,
+                    deadline,
+                    output_tokens=prompt.max_output_tokens,
                 )
             except BaseException:
                 self.ledger.settle(
@@ -213,7 +216,7 @@ class Router:
                     input_tokens=estimate_in if billed else 0,
                     output_tokens=0,
                 )
-                self.limiter.record(grant, estimate_in if billed else 0)
+                self.limiter.record(grant, estimate_in if billed else 0, 0)
                 delay = self._next_delay(entry, exc, attempt, deadline)
                 if delay is None:
                     raise
@@ -245,7 +248,7 @@ class Router:
                 input_tokens=input_tokens,
                 output_tokens=output_tokens,
             )
-            self.limiter.record(grant, input_tokens + output_tokens)
+            self.limiter.record(grant, input_tokens + output_tokens, output_tokens)
             return reply, input_tokens, output_tokens
 
     def _next_delay(

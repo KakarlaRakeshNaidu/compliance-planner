@@ -27,8 +27,10 @@ from planner.llm.ledger import RequestBudget
 from planner.llm.router import Router
 
 JUDGE_STEP = "judge"
-# About 30 short verdicts with notes; the judge does not reason at length.
-JUDGE_MAX_OUTPUT = 1200
+# About 30 short verdicts with notes. The longest reply in the first full
+# evaluation was 458 tokens; 800 leaves room and fits a 1,000 output
+# tokens-per-minute limit.
+JUDGE_MAX_OUTPUT = 800
 
 
 class JudgeFailed(Exception):
