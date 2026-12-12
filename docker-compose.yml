@@ -15,6 +15,8 @@ services:
       RAW_PATH: data/raw
       INDEX_PATH: data/index/corpus.sqlite
       STATE_PATH: data/state/spend.json
+      # Evaluation and optimize replies, kept so a stopped run resumes.
+      CACHE_PATH: data/state/calls.sqlite
       MODELS_PATH: config/models.yaml
       SELECTED_PATH: config/selected.yaml
       PROMPTS_PATH: prompts

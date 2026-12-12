@@ -20,6 +20,7 @@ dependencies = [
 ]
 
 [project.scripts]
+evaluate = "planner.evaluation.cli:main"
 ingest = "planner.docs.ingest:main"
 serve = "planner.api.app:main"
 

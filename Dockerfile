@@ -24,6 +24,7 @@ ENV HF_HUB_OFFLINE=1
 
 COPY config ./config
 COPY prompts ./prompts
+COPY eval ./eval
 COPY scripts/start.sh ./scripts/start.sh
 # Volumes mounted here start with these owners.
 RUN mkdir -p data/raw data/index data/state reports \

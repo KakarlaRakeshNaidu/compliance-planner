@@ -109,6 +109,8 @@ class Judge:
     def __init__(self, router: Router, template: Template) -> None:
         self.router = router
         self.template = template
+        # What every judge reply cost, replays included; kept out of cost per answer.
+        self.spent_usd = 0.0
 
     @classmethod
     def load(cls, router: Router, prompts_path: Path) -> Judge:
@@ -168,6 +170,7 @@ class Judge:
                     prompt.system, prompt.user + note, prompt.max_output_tokens
                 )
             result = await self.router.call(JUDGE_STEP, asked, budget, deadline)
+            self.spent_usd += result.cost_usd
             try:
                 return parse_judgement(result.text, point_ids, claim_ids)
             except StepOutputError as error:
