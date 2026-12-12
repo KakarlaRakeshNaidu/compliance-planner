@@ -10,6 +10,9 @@
    survivors, cheapest measured cost first. Stop at the first that meets the
    bar, and run one runner-up for comparison if the budget allows.
 4. If nothing meets the bar, say so and keep the best combination found.
+   When no model survived the screen, the best screened combination is also
+   run on the full set, so "best found" compares full-set numbers and is not
+   the baseline by default.
 
 Repair is not searched: it runs only when verify fails, so a small subset
 cannot measure it. It always uses the draft step's model.
@@ -195,6 +198,12 @@ class Search:
             outcome.messages.append(
                 f"no model came within {self.margin:.2f} of the bar on the screen"
             )
+            best = self._best_screened(outcome)
+            if best is not None:
+                await self._try(
+                    outcome, "full", best.combo, self.full_set, "best on the screen"
+                )
+            return
         for position, combo in enumerate(candidates):
             trial = outcome.full(combo) or await self._try(
                 outcome, "full", combo, self.full_set
@@ -243,6 +252,26 @@ class Search:
         )
         outcome.trials.append(trial)
         return trial
+
+    def _best_screened(self, outcome: Outcome) -> Trial | None:
+        """The screened combination, other than the baseline, that beat it."""
+        screened = [
+            t for t in outcome.trials if t.stage == "screen" and t.summary is not None
+        ]
+        base = next((t for t in screened if t.combo == outcome.baseline), None)
+        others = [t for t in screened if t.combo != outcome.baseline]
+        if not others:
+            return None
+        best = max(
+            others,
+            key=lambda t: (
+                t.summary.accuracy,  # type: ignore[union-attr]
+                -t.summary.cost_per_answer_usd,  # type: ignore[union-attr]
+            ),
+        )
+        if base is not None and base.summary.accuracy >= best.summary.accuracy:  # type: ignore[union-attr]
+            return None
+        return best
 
     def _survives(self, trial: Trial) -> bool:
         return (

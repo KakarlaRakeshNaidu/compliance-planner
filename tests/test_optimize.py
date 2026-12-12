@@ -150,7 +150,8 @@ async def test_the_search_runs_in_stages_and_stops_at_the_cheapest_pass() -> Non
 
 @pytest.mark.anyio
 async def test_a_baseline_below_the_bar_is_reported_and_the_best_is_kept() -> None:
-    script = Script({Combo(L, L): (0.6, 0.6), Combo(S, L): (0.65, 0.7)})
+    # Two screen scenarios, so screen accuracy moves in steps of 0.5.
+    script = Script({Combo(L, L): (0.0, 0.6), Combo(S, L): (0.5, 0.7)})
     outcome = await search(script).run()
 
     assert not outcome.passed
@@ -158,10 +159,22 @@ async def test_a_baseline_below_the_bar_is_reported_and_the_best_is_kept() -> No
         "the baseline (analyze=large draft=large) misses the bar"
     )
     assert any("no model came within" in m for m in outcome.messages)
-    # Only the baseline ran on the full set, so it is the best found.
-    assert outcome.chosen is not None and outcome.chosen.combo == Combo(L, L)
+    # Nothing survived, so the best screened combination also runs on the full set.
+    assert script.made[-2:] == [("full", Combo(L, L)), ("full", Combo(S, L))]
+    assert outcome.chosen is not None and outcome.chosen.combo == Combo(S, L)
     assert outcome.chosen.stage == "full"
+    assert outcome.chosen.note == "best on the screen"
     assert "nothing met --min-quality 0.80" in outcome.messages[-1]
+
+
+@pytest.mark.anyio
+async def test_with_nothing_better_on_the_screen_only_the_baseline_runs_in_full() -> (
+    None
+):
+    script = Script({Combo(L, L): (0.5, 0.6), Combo(S, L): (0.0, 0.9)})
+    outcome = await search(script).run()
+    assert [c for stage, c in script.made if stage == "full"] == [Combo(L, L)]
+    assert outcome.chosen is not None and outcome.chosen.combo == Combo(L, L)
 
 
 @pytest.mark.anyio
