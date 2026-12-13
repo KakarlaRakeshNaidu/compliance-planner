@@ -15,14 +15,20 @@ from fakes import (
     write_pdf,
 )
 
-from planner.core.pipeline import NO_PASSAGES, ModelOutputInvalid, Planner
+from planner.api.schemas import Answer, Citation, PlanStep
+from planner.core.pipeline import (
+    NO_PASSAGES,
+    ModelOutputInvalid,
+    Planner,
+    fit_repair_prompt,
+)
 from planner.core.steps import DRAFT_MAX_OUTPUT, Prompts
 from planner.docs.ingest import build_index
-from planner.docs.retrieve import Retriever
+from planner.docs.retrieve import Passage, Retriever
 from planner.llm.base import RateLimited, Truncated, Unauthorized
 from planner.llm.ledger import BudgetExceeded, Ledger
 from planner.llm.limiter import Limiter
-from planner.llm.router import AllModelsFailed, Router
+from planner.llm.router import AllModelsFailed, Router, estimate_tokens
 from planner.verify.citations import Verifier
 
 PROMPTS = Path(__file__).parents[1] / "prompts"
@@ -446,3 +452,50 @@ async def test_a_cut_off_repair_keeps_the_verified_draft_and_says_why(
     assert outcome.response.plan == []
     assert "Take the undertaking" in outcome.response.open_questions[-1].question
     assert "output cap" in caplog.text
+
+
+def ranked(n: int) -> list[Passage]:
+    return [
+        Passage(f"c{i}", f"doc{i}.pdf", 1, "", f"passage {i} " + "words " * 200, "x")
+        for i in range(1, n + 1)
+    ]
+
+
+# The last-ranked passage is the one the failed item cites.
+FAILED = Answer(
+    plan=[
+        PlanStep(
+            step="Take the undertaking",
+            why="needed",
+            citations=[Citation(document="doc4.pdf", page=1, quote="not there")],
+        )
+    ]
+)
+
+
+def size(prompt) -> int:  # type: ignore[no-untyped-def]
+    return estimate_tokens(prompt) + prompt.max_output_tokens
+
+
+def test_a_repair_that_fits_keeps_every_passage() -> None:
+    prompts = Prompts.load(PROMPTS)
+    full = fit_repair_prompt(
+        prompts, SCENARIO, ranked(4), FAILED, ["quote not on page"], room=10**6
+    )
+
+    assert all(f"passage {i} " in full.user for i in range(1, 5))
+
+
+def test_a_repair_too_big_for_the_draft_room_drops_uncited_passages_first() -> None:
+    prompts = Prompts.load(PROMPTS)
+    full = fit_repair_prompt(
+        prompts, SCENARIO, ranked(4), FAILED, ["quote not on page"], room=10**6
+    )
+
+    fitted = fit_repair_prompt(
+        prompts, SCENARIO, ranked(4), FAILED, ["quote not on page"], room=size(full) - 1
+    )
+
+    assert size(fitted) <= size(full) - 1
+    assert "passage 3 " not in fitted.user
+    assert all(f"passage {i} " in fitted.user for i in (1, 2, 4))

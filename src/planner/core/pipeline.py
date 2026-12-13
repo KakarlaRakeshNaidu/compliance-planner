@@ -40,9 +40,14 @@ from planner.core.steps import (
     retry_prompt,
 )
 from planner.docs.retrieve import Passage, Retriever
-from planner.llm.base import StepResult
+from planner.llm.base import StepPrompt, StepResult
 from planner.llm.ledger import NANO, BudgetExceeded, RequestBudget
-from planner.llm.router import AllModelsFailed, DeadlineExceeded, Router
+from planner.llm.router import (
+    AllModelsFailed,
+    DeadlineExceeded,
+    Router,
+    estimate_tokens,
+)
 from planner.verify.citations import Problem, Verdict, Verifier
 
 log = logging.getLogger(__name__)
@@ -207,7 +212,15 @@ class Planner:
             ],
         )
         problems = [_describe(problem) for problem in first.problems]
-        prompt = repair_prompt(self.prompts, scenario, run.passages, failed, problems)
+        draft = draft_prompt(self.prompts, scenario, run.passages)
+        prompt = fit_repair_prompt(
+            self.prompts,
+            scenario,
+            run.passages,
+            failed,
+            problems,
+            room=estimate_tokens(draft) + draft.max_output_tokens,
+        )
         try:
             result = await self.router.call("repair", prompt, budget, deadline)
         except (AllModelsFailed, BudgetExceeded, DeadlineExceeded) as error:
@@ -278,6 +291,37 @@ class Planner:
             queued_ms=run.queued_ms,
             step_tokens=run.step_tokens,
         )
+
+
+def fit_repair_prompt(
+    prompts: Prompts,
+    scenario: str,
+    passages: list[Passage],
+    failed: Answer,
+    problems: list[str],
+    *,
+    room: int,
+) -> StepPrompt:
+    """The repair prompt, its input estimate plus output cap within `room` tokens.
+
+    `room` is the size of the draft call, which the context budget keeps inside
+    a model's per-minute token window. Repair also carries the failed items, so
+    with every passage it can outgrow every window and never run at all. The
+    lowest-ranked passages go first; those a failed item cites go last, since a
+    fix most likely quotes the page it already pointed at.
+    """
+    cited = {
+        (citation.document, citation.page)
+        for item in [*failed.plan, *failed.not_allowed]
+        for citation in item.citations
+    }
+    kept = list(passages)
+    while True:
+        prompt = repair_prompt(prompts, scenario, kept, failed, problems)
+        if not kept or estimate_tokens(prompt) + prompt.max_output_tokens <= room:
+            return prompt
+        uncited = [p for p in kept if (p.document, p.page) not in cited]
+        kept.remove(uncited[-1] if uncited else kept[-1])
 
 
 def _describe(problem: Problem) -> str:
