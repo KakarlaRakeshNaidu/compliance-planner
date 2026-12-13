@@ -1,0 +1,7 @@
+stage,n_scenarios,analyze,draft,repair,accuracy,hallucination_rate,cost_per_answer_usd,p50_latency_ms,p95_latency_ms,status,note
+screen,6,large,medium,medium,0.3810,0.2174,0.003456,7049,31189,ran,
+screen,6,small-fast,medium,medium,0.4762,0.2667,0.003114,6923,12275,ran,
+screen,6,medium,medium,medium,0.4286,0.1364,0.003162,7194,12439,ran,
+screen,6,large,small-fast,small-fast,0.2857,0.3913,0.001838,4573,31424,ran,
+full,29,large,medium,medium,0.5062,0.1724,0.003026,4606,28880,ran,
+full,29,small-fast,medium,medium,0.5062,0.2087,0.002919,5957,9456,ran,best on the screen

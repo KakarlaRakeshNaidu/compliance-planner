@@ -1,0 +1,16 @@
+# Written by optimize. Edit models.yaml and rerun optimize rather than editing this file.
+# Chosen: analyze=small-fast draft=medium, which does not meet --min-quality 0.80:
+# accuracy 0.51 on 29 scenarios, cost per answer $0.00292.
+steps:
+  analyze:
+    model: small-fast
+    fallbacks:
+    - medium
+    - large
+  draft:
+    model: medium
+    fallbacks: &id001
+    - small-fast
+  repair:
+    model: medium
+    fallbacks: *id001
