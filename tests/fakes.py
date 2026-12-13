@@ -24,14 +24,26 @@ class FakeClock:
     def __init__(self, start: float = 1000.0) -> None:
         self.now = start
         self.slept: list[float] = []
+        self._wakes: list[float] = []
 
     def __call__(self) -> float:
         return self.now
 
     async def sleep(self, seconds: float) -> None:
         self.slept.append(seconds)
-        self.now += seconds
-        await asyncio.sleep(0)
+        wake = self.now + seconds
+        self._wakes.append(wake)
+        try:
+            # The clock moves only to the earliest pending wake, so concurrent
+            # sleepers wake in time order, as they would in real time.
+            await asyncio.sleep(0)
+            while self.now < wake:
+                if wake <= min(self._wakes):
+                    self.now = wake
+                else:
+                    await asyncio.sleep(0)
+        finally:
+            self._wakes.remove(wake)
 
 
 @dataclass

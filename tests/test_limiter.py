@@ -3,26 +3,11 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from fakes import FakeClock
 
 from planner.core.config import ModelEntry
 from planner.llm.base import RateLimited
 from planner.llm.limiter import Limiter, TooLarge
-
-
-class FakeClock:
-    """Virtual time: sleeping moves the clock instead of waiting."""
-
-    def __init__(self) -> None:
-        self.now = 1000.0
-        self.slept: list[float] = []
-
-    def __call__(self) -> float:
-        return self.now
-
-    async def sleep(self, seconds: float) -> None:
-        self.slept.append(seconds)
-        self.now += seconds
-        await asyncio.sleep(0)
 
 
 def model(model_id: str = "m", **limits: int | None) -> ModelEntry:
@@ -192,6 +177,64 @@ async def test_twenty_five_parallel_callers_stay_within_limits() -> None:
         window = [t for when, t in log if start <= when < start + 60]
         assert len(window) <= 10
         assert sum(window) <= 8000
+
+
+@pytest.mark.anyio
+async def test_a_caller_queued_behind_others_fails_at_once() -> None:
+    clock = FakeClock()
+    limiter = Limiter(clock=clock, sleep=clock.sleep)
+    entry = model(requests_per_minute=1)
+    await limiter.acquire(entry, tokens=1, deadline=clock() + FAR)
+    waiting = asyncio.create_task(
+        limiter.acquire(entry, tokens=1, deadline=clock() + FAR)
+    )
+    await asyncio.sleep(0)
+
+    # The next start is booked at +60, so this caller's turn is +120.
+    with pytest.raises(RateLimited) as caught:
+        await limiter.acquire(entry, tokens=1, deadline=clock() + 90)
+
+    assert caught.value.retry_after_s == pytest.approx(120)
+    assert clock() == pytest.approx(1000)
+    await waiting
+    assert clock() == pytest.approx(1060)
+
+
+@pytest.mark.anyio
+async def test_a_cancelled_caller_gives_its_place_back() -> None:
+    clock = FakeClock()
+    limiter = Limiter(clock=clock, sleep=clock.sleep)
+    entry = model(requests_per_minute=1)
+    await limiter.acquire(entry, tokens=1, deadline=clock() + FAR)
+    waiting = asyncio.create_task(
+        limiter.acquire(entry, tokens=1, deadline=clock() + FAR)
+    )
+    await asyncio.sleep(0)
+    waiting.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await waiting
+
+    await limiter.acquire(entry, tokens=1, deadline=clock() + 70)
+    assert clock() == pytest.approx(1060)
+
+
+@pytest.mark.anyio
+async def test_a_daily_stop_while_waiting_is_reported_on_waking() -> None:
+    clock = FakeClock()
+    limiter = Limiter(clock=clock, sleep=clock.sleep)
+    entry = model(requests_per_minute=1)
+    await limiter.acquire(entry, tokens=1, deadline=clock() + FAR)
+    waiting = asyncio.create_task(
+        limiter.acquire(entry, tokens=1, deadline=clock() + FAR)
+    )
+    await asyncio.sleep(0)
+
+    limiter.cool_down(entry, seconds=3600)
+
+    with pytest.raises(RateLimited) as caught:
+        await waiting
+    assert caught.value.daily is True
+    assert caught.value.retry_after_s == pytest.approx(3540)
 
 
 @pytest.mark.anyio
