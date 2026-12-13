@@ -28,6 +28,10 @@ from planner.llm.limiter import Limiter
 
 # A wait this long means the quota is gone for a while: stop retrying, fall back.
 LONG_WAIT_S = 120.0
+# A call is not started with less time than this left. It would rarely finish,
+# and a call cut off by the deadline is still charged, since the provider may
+# have done the work.
+MIN_CALL_S = 5.0
 # How long to rest a model whose daily quota ran out when the provider gives no time.
 DAILY_COOLDOWN_S = 3600.0
 # Characters per token used for estimates. Lower than the usual four, so the
@@ -188,7 +192,7 @@ class Router:
                 grant = await self.limiter.acquire(
                     entry,
                     estimate_in + prompt.max_output_tokens,
-                    deadline,
+                    deadline - MIN_CALL_S,
                     output_tokens=prompt.max_output_tokens,
                 )
             except BaseException:
@@ -269,6 +273,6 @@ class Router:
         )
         # Jitter stops many requests that failed together from retrying together.
         delay += self.rng() * self.base_delay_s
-        if self.clock() + delay >= deadline:
+        if self.clock() + delay > deadline - MIN_CALL_S:
             return None
         return delay

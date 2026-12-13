@@ -306,6 +306,33 @@ async def test_each_call_gets_the_shorter_of_its_timeout_and_the_time_left() -> 
 
 
 @pytest.mark.anyio
+async def test_a_turn_too_close_to_the_deadline_is_refused_unstarted() -> None:
+    clock = FakeClock()
+    a = ScriptedProvider([ok()])
+    entry = model_entry("a", provider="p-a", requests_per_minute=1)
+    ledger = Ledger(total_budget_usd=10.0)
+    router = Router(
+        routing([entry], {"draft": ["a"]}),
+        {"a": a},
+        ledger,
+        Limiter(clock=clock, sleep=clock.sleep),
+        clock=clock,
+        sleep=clock.sleep,
+    )
+    await router.call("draft", PROMPT, ledger.open_request(cap_usd=1.0), far(clock))
+
+    # The next turn is at +60, which would leave 3 seconds: not enough to start.
+    budget = ledger.open_request(cap_usd=1.0)
+    with pytest.raises(AllModelsFailed) as caught:
+        await router.call("draft", PROMPT, budget, clock() + 63)
+
+    assert caught.value.rate_limited
+    assert len(a.calls) == 1
+    assert clock.slept == []
+    assert budget.spent_nano == 0
+
+
+@pytest.mark.anyio
 async def test_missing_usage_falls_back_to_the_estimate() -> None:
     clock = FakeClock()
     a = ScriptedProvider([ok(tokens=(None, None))])
