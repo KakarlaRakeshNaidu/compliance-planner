@@ -10,6 +10,7 @@ from planner.llm.base import (
     RateLimited,
     ServerBusy,
     StepPrompt,
+    Truncated,
     Unauthorized,
 )
 from planner.llm.ledger import BudgetExceeded, Ledger
@@ -468,3 +469,20 @@ async def test_time_waiting_for_the_minute_window_is_reported_apart() -> None:
     assert (first.latency_ms, first.queued_ms) == (2000, 0)
     # The second call waits for the first one's minute to pass, then runs 2 s.
     assert (second.latency_ms, second.queued_ms) == (60_000, 58_000)
+
+
+@pytest.mark.anyio
+async def test_a_cut_off_reply_moves_to_the_next_model_and_is_charged() -> None:
+    clock = FakeClock()
+    a = ScriptedProvider([Truncated(PROMPT.max_output_tokens)])
+    b = ScriptedProvider([ok(tokens=(10, 10))])
+    router, ledger, _ = make_router({"a": a, "b": b}, {"repair": ["a", "b"]}, clock)
+
+    result = await router.call(
+        "repair", PROMPT, ledger.open_request(cap_usd=1.0), far(clock)
+    )
+
+    # The same call would stop at the same place, so a is not asked again.
+    assert len(a.calls) == 1 and result.model_id == "b"
+    assert clock.slept == []
+    assert result.cost_usd > (10 * 1 + 10 * 2) / 1e6

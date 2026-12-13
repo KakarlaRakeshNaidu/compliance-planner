@@ -9,6 +9,7 @@ from planner.llm.base import (
     CallRequest,
     CallResult,
     ProviderError,
+    Truncated,
     post_json,
     usage_count,
 )
@@ -49,9 +50,12 @@ class ChatCompletionsProvider:
         )
 
         choices = data.get("choices")
-        message = (
-            choices[0].get("message") if isinstance(choices, list) and choices else None
-        )
+        choice = choices[0] if isinstance(choices, list) and choices else None
+        if not isinstance(choice, dict):
+            choice = {}
+        if choice.get("finish_reason") == "length":
+            raise Truncated(request.max_output_tokens)
+        message = choice.get("message")
         text = message.get("content") if isinstance(message, dict) else None
         if not isinstance(text, str) or not text.strip():
             raise ProviderError(

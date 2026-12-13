@@ -106,6 +106,20 @@ class ServerBusy(ProviderError):
         self.retry_after_s = retry_after_s
 
 
+class Truncated(ProviderError):
+    """The reply stopped at the output cap, so whatever text came back is cut off.
+
+    Reasoning models count their thinking against the cap too. The same call
+    would stop at the same place, so only another model can help.
+    """
+
+    def __init__(self, max_output_tokens: int) -> None:
+        super().__init__(
+            f"reply stopped at the output cap of {max_output_tokens} tokens",
+            may_have_run=True,
+        )
+
+
 class Provider(Protocol):
     async def complete(self, request: CallRequest) -> CallResult: ...
 

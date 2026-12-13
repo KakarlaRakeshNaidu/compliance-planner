@@ -9,6 +9,7 @@ from planner.llm.base import (
     CallRequest,
     CallResult,
     ProviderError,
+    Truncated,
     post_json,
     usage_count,
 )
@@ -49,6 +50,8 @@ class MessagesProvider:
             secret=self.api_key,
         )
 
+        if data.get("stop_reason") == "max_tokens":
+            raise Truncated(request.max_output_tokens)
         blocks = data.get("content")
         if not isinstance(blocks, list):
             blocks = []

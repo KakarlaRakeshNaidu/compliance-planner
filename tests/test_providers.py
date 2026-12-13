@@ -12,6 +12,7 @@ from planner.llm.base import (
     ProviderError,
     RateLimited,
     ServerBusy,
+    Truncated,
     Unauthorized,
 )
 from planner.llm.providers import provider_for
@@ -367,3 +368,27 @@ async def test_error_message_hides_account_ids() -> None:
 
     assert "org_01abcXYZ" not in str(caught.value)
     assert "organization org_***" in str(caught.value)
+
+
+@pytest.mark.anyio
+async def test_a_reply_cut_off_at_the_output_cap_is_truncated() -> None:
+    # A reasoning model spent the cap thinking; the answer stops mid-JSON.
+    body = chat_reply('{\n  "plan": [\n    {\n      "step": "')
+    body["choices"][0]["finish_reason"] = "length"
+    with pytest.raises(Truncated) as caught:
+        await call(entry(), lambda req: httpx.Response(200, json=body))
+    assert "output cap of 256 tokens" in str(caught.value)
+    assert caught.value.may_have_run and not caught.value.retryable
+
+
+@pytest.mark.anyio
+async def test_a_messages_reply_stopped_at_max_tokens_is_truncated() -> None:
+    body = {
+        "content": [{"type": "text", "text": '{"plan": ['}],
+        "stop_reason": "max_tokens",
+    }
+    with pytest.raises(Truncated):
+        await call(
+            ModelEntry.model_validate(MESSAGES),
+            lambda req: httpx.Response(200, json=body),
+        )

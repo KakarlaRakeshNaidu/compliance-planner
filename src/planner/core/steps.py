@@ -21,12 +21,13 @@ from planner.llm.base import StepPrompt
 
 USER_MARKER = "\n=== user ===\n"
 # Output caps per step. Reasoning models spend part of the cap thinking, so
-# the draft cap leaves room for that plus a full answer. Repair rewrites only
-# the failed items, so it needs less. The limiter reserves prompt + cap against
-# the model's tokens per minute, so these also decide whether a call fits.
+# the draft cap leaves room for that plus a full answer. Repair gets the same
+# cap: when most of a draft fails its check, the repair rewrites most of it, and
+# 1,500 tokens cut off real repairs mid-reply. The limiter reserves prompt + cap
+# against the model's tokens per minute, so these also decide whether a call fits.
 ANALYZE_MAX_OUTPUT = 400
 DRAFT_MAX_OUTPUT = 2500
-REPAIR_MAX_OUTPUT = 1500
+REPAIR_MAX_OUTPUT = DRAFT_MAX_OUTPUT
 _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 
 

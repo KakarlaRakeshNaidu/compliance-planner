@@ -16,10 +16,10 @@ from fakes import (
 )
 
 from planner.core.pipeline import NO_PASSAGES, ModelOutputInvalid, Planner
-from planner.core.steps import Prompts
+from planner.core.steps import DRAFT_MAX_OUTPUT, Prompts
 from planner.docs.ingest import build_index
 from planner.docs.retrieve import Retriever
-from planner.llm.base import RateLimited, Unauthorized
+from planner.llm.base import RateLimited, Truncated, Unauthorized
 from planner.llm.ledger import BudgetExceeded, Ledger
 from planner.llm.limiter import Limiter
 from planner.llm.router import AllModelsFailed, Router
@@ -427,3 +427,22 @@ async def test_evaluation_still_falls_back_when_analyze_replies_badly(
     )
     outcome = await setup.run()
     assert outcome.response.plan and outcome.analysis.search_terms == []
+
+
+@pytest.mark.anyio
+async def test_a_cut_off_repair_keeps_the_verified_draft_and_says_why(
+    index: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    setup = Setup(
+        index,
+        [ok(ANALYSIS)],
+        [ok(answer(quote="the broker must file a declaration every single month"))],
+        [Truncated(DRAFT_MAX_OUTPUT)],
+    )
+    outcome = await setup.run()
+
+    # Repair gets the draft's room: it can rewrite most of a draft.
+    assert setup.providers["r"].calls[0].max_output_tokens == DRAFT_MAX_OUTPUT
+    assert outcome.response.plan == []
+    assert "Take the undertaking" in outcome.response.open_questions[-1].question
+    assert "output cap" in caplog.text
