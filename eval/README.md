@@ -2,18 +2,25 @@
 
 `scenarios.jsonl` holds one scenario per line. Each scenario lists the key points a good answer has to cover, the section of the answer each point belongs in, and the document that supports it.
 
-## One line
+## One scenario
 
-```json
-{"id": "s20", "kind": "amended", "screening": true,
- "scenario": "A research analyst firm whose clients are mutual funds ...",
- "key_points": [
-   {"section": "plan",
-    "point": "Call recordings with institutional investor clients are not mandatory.",
-    "citations": [{"document": "14_SEBI_RA-Regulations_as-of-2026-10-10.pdf", "page": 21,
-                   "quote": "the requirement to maintain call recordings of communications with clients which are institutional investors shall not be mandatory"}]}
- ]}
-```
+Scenario s20, field by field:
+
+| Field | Value |
+| --- | --- |
+| `id` | s20 |
+| `kind` | amended |
+| `screening` | true |
+| `scenario` | A research analyst firm whose clients are mutual funds and insurance companies asks whether, from December 2026, it must keep call recordings of its conversations with them. |
+
+Its two key points:
+
+| Section | Point | Citation |
+| --- | --- | --- |
+| plan | Call recordings with institutional investor clients are not mandatory. | `14_SEBI_RA-Regulations_as-of-2026-10-10.pdf`, page 21: *"the requirement to maintain call recordings of communications with clients which are institutional investors shall not be mandatory"* |
+| plan | Other records are kept for at least five years. | `14_SEBI_RA-Regulations_as-of-2026-10-10.pdf`, page 21: *"All records shall be maintained either in physical or electronic form and preserved for a minimum period of five years"* |
+
+What each field means:
 
 | Field | Meaning |
 | --- | --- |

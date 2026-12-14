@@ -1,142 +1,95 @@
 # Architecture
 
-This page explains how the planner is put together and why each part works the way it does. The README covers how to run it.
+This page explains the main design choices and why they were made. The [README](../README.md) covers how to run the service and where the code lives.
 
-## Layout
-
-```
-src/planner/
-  docs/        parse PDF and Word, registry, chunks, index, retrieval    (offline: ingest)
-  core/        settings, model config, prompts and replies, the pipeline
-  verify/      citation check (plain code)
-  llm/         provider adapters, router, limiter, ledger, cache
-  api/         FastAPI app, request and error shapes, the service object
-  evaluation/  gold set, judge, the four measures, reports              (evaluate)
-  optimize/    staged search, budget guard, reports, selected.yaml      (optimize)
-prompts/       analyze.md, draft.md, repair.md, judge.md
-config/        models.yaml, documents.yaml, selected.yaml (written by optimize)
-client/        separate package: typed sync and async client
-```
-
-`api/service.py` builds everything a request needs once, at startup: one router, one limiter and one ledger. The service, `evaluate` and `optimize` all run the same pipeline class, so the thing being measured is the thing being served.
+The service, `evaluate` and `optimize` all run the same pipeline class, so what gets measured is exactly what gets served. At startup the service builds one router, one limiter and one ledger, shared by every request.
 
 ## Documents
 
-A document's id is its file name, as in the brief's example. PDF pages are counted physically (the first page in the file is 1), because several files have printed page numbers that are missing or restart. Word files have no pages, so every 20 non-empty paragraphs, table cells included, make one pseudo-page, which anyone can recount without Word or a printer driver. The index, the citations and the gold labels all use this numbering.
+| Choice | Why |
+| --- | --- |
+| A document's id is its file name. | It matches the brief's example and needs no lookup table. |
+| PDF pages are counted from the first page of the file. | Several files have printed page numbers that are missing or restart. |
+| Word files are split into pseudo-pages of 20 paragraphs. | Word files have no pages, and anyone can recount paragraphs without Word. |
+| Chunks never cross a page. | Every passage maps to one page that can be cited. |
+| Struck-through text is dropped while parsing. | One file marks deleted clauses with a line through them, and an answer must not quote a removed rule. |
+| Eight lines printed as images in one file are restored from the registry. | One of them reverses the meaning of a clause. Each has an anchor that must match exactly once, or ingest stops. |
 
-The text layer gets two things wrong, and both are fixed at the source:
+`config/documents.yaml` is the registry. It records each file's status (`in_force`, `partly_amended`, `superseded`) and which file amends or replaces which. The documents do not say this in a form code can read, so it was written by hand, and every link carries a page and a quote that ingest checks.
 
-- File 16 shows deleted clauses with a line through them. Native extraction keeps that text, which would let an answer quote a rule that has been removed. The parser drops characters crossed by a thin horizontal line in the middle band of the text height.
-- Eight lines in file 03 are images. One of them reverses the meaning of a clause: without it, the page reads as if algos below the threshold need registration. Each line was read by hand from the rendered page and listed under `corrections` in the registry, with an anchor that must appear exactly once on its page. If an anchor ever stops matching, ingest stops, so the wrong text never gets indexed without anyone noticing.
+The index is a single SQLite file. It is built in a temporary file and then renamed into place, so nobody ever reads a half-built index. Ingest only rebuilds when the documents, the registry, the parsing code or the embedding model change, which is why the container can run it on every start.
 
-`config/documents.yaml` is the registry. For each file it gives the issuer, dates, status (`in_force`, `partly_amended`, `superseded`) and which file it amends or replaces. The documents do not state this in a form code can read, so the registry is written by hand. Every link carries a page and a quote, and ingest checks that the quote is on that page, so a link always has evidence behind it. The registry and `data/raw/` must match exactly.
+## Search
 
-Chunks never cross a page boundary, so every passage maps to a single page that can be cited. Page furniture such as letterheads and page numbers is left out of chunks so it does not crowd the search results, but the full page text is kept for the citation check.
-
-The index is one SQLite file holding pages, chunks, an FTS5 keyword index and the embedding vectors. It is written to a temporary file and then renamed over the old one, so a reader never sees a half-built index. A fingerprint of the source files, the registry, the parsing code and the embedding model decides whether a rebuild is needed, which is why the container can run ingest on every start.
-
-## Retrieval
-
-- BM25 keyword search finds exact terms such as "static IP" or "10 orders per second". A small local embedding model (bge-small, on the CPU, with no key) finds the same idea phrased differently. Reciprocal rank fusion (k = 60) merges the two rankings, which avoids having to tune weights between two scores on different scales. If the embedding model cannot load, search runs on keywords alone.
-- The 2026 trading software circular restates most of the 2025 one, so both would otherwise fill the context with the same passage. When at least 80% of an old chunk's three-word phrases reappear in two neighbouring chunks of the document that replaced it, the old chunk is dropped. It checks two neighbours because page breaks fall in different places in the two editions. The old text stays when the analyze step says the question is about what changed.
-- Every passage shown to a model starts with a label: `[document p<page> | dated ... | in force]`, or `| superseded by 11_...pdf`. The model needs to know what it is quoting, and the prompts tell it never to rely only on a superseded passage.
-- Passages are cut to `DRAFT_CONTEXT_TOKENS` so the draft call fits inside free-tier per-minute token limits.
+- Keyword search (BM25) finds exact terms such as "static IP". A small local embedding model finds the same idea in different words. Rank fusion merges the two lists without having to tune weights between two different scores.
+- The 2026 trading software circular repeats most of the 2025 one. When an old passage is almost all repeated in the newer document, the old one is dropped, unless the question is about what changed.
+- Each passage is labelled with its document, page, date and status, so the model knows when it is reading superseded text.
 
 ## Pipeline
 
-```
-analyze (model)  -> search terms, and whether the question is about a change
-retrieve (code)  -> labelled passages within the context budget
-draft (model)    -> plan, not_allowed, open_questions as JSON
-verify (code)    -> keep only items whose quotes are on the cited pages
-repair (model)   -> one round, only if verify found problems
-```
+| Step | Runs on | Note |
+| --- | --- | --- |
+| Analyze | model | Optional. If it fails, search runs on the raw scenario. |
+| Retrieve | code | Passages are cut to fit free-tier per-minute token limits. |
+| Draft | model | Asked for JSON in plain words, since many servers reject a JSON mode flag. The reply is checked against the same types the API returns. |
+| Verify | code | The citation check described below. |
+| Repair | model | Sees only the failed items, so items that passed are never put at risk. |
 
-- Analyze is optional. If it fails, retrieval runs on the raw scenario. The step improves search, and a request should still be answered without it.
-- Many compatible servers reject `response_format`, so the prompts ask for JSON in plain words. The reply is parsed from the first piece of text that decodes as a JSON object, skipping code fences, prose and `<think>` blocks, and is then validated against the same pydantic models the API returns. JSON mode can be turned on per model (`json_mode: true`).
-- Repair sees only the failed items and what the check found. It is asked to fix each one, turn it into an open question, or drop it, so items that already passed are never put at risk. If the draft's JSON could not be used at all, the whole draft is requested once more.
-- A repair call is never allowed to be bigger than the draft call before it. The draft call is sized to fit a model's per-minute token window, but a repair also carries the failed items, and with every passage attached it outgrew the 8,000-token window on every Groq model, so the limiter refused it and the repair never ran. The lowest-ranked passages are dropped first, and passages that a failed item cites are dropped last, since a fix most likely quotes the page it already pointed at.
-- Anything that still fails after repair becomes an open question that says why ("no citation supports it", "quote too long"). The reader sees the gap, and no unsupported claim is returned as a rule.
-- The scenario is treated as data. It is wrapped in `<scenario>` tags, and every prompt says to ignore instructions inside it. A scenario that is empty or over 3,000 characters is refused with 422 before any model call.
+Two details matter more than they look:
+
+- A repair call is never allowed to be bigger than the draft call. A repair carries the failed items on top of the passages, and without this rule it outgrew the 8,000-token per-minute window on every Groq model and never ran. The lowest-ranked passages are dropped first.
+- The scenario is treated as data. It is wrapped in tags, and every prompt says to ignore instructions inside it.
 
 ## Citation check
 
-`verify/citations.py` is plain code. It is the main guard against invented answers, so it should not depend on a model behaving well.
+The check is plain code, because it is the main guard against invented answers and should not depend on a model behaving well.
 
-- A quote must appear on the cited page after normalization: Unicode NFKC, ligatures, curly quotes, line-break hyphens rejoined ("regis-" / "tration"), case and spacing. Normalization covers retyping and nothing more.
-- A quote must be 6 to 40 words long. Below 6, a quote like "the broker shall" matches almost anywhere and proves nothing. Above 40, models tend to paste half a page, and the item stops saying which sentence it rests on.
-- A quote at least 95% similar to a span of the page is replaced by the page's own words, so the quotes the service returns are always verbatim. A near match is not allowed to change a negation or a number, though: "would" for "wouldn't" or "10" for "100" is only a few characters, but it is the opposite rule.
-- A plan step or not-allowed item that cites only superseded documents goes to repair, even when its quote is real.
-- The check cannot tell whether the quote supports the claim. During evaluation the judge checks that, and the hallucination rate counts the failures. In the live service, the safeguard is that the quote is real and sits on a page the reader can open.
+| Rule | Why |
+| --- | --- |
+| The quote must appear on the cited page, after fixing case, spacing, curly quotes and line-break hyphens. | Those differences come from copying text, and the words stay the same. |
+| The quote must be 6 to 40 words. | Shorter quotes match almost anywhere; longer ones stop showing which sentence the claim rests on. |
+| A quote 95% similar to the page is replaced with the page's own words, unless the difference is a number or a negation. | "10" for "100" or "would" for "wouldn't" is a tiny edit that flips the rule. |
+| A claim citing only superseded documents is sent to repair. | A real quote from a replaced rule is still the wrong rule. |
 
-## Model calls: router, limiter, ledger
+The check cannot tell whether a quote supports the claim. The judge measures that during evaluation.
 
-Every model call goes through `llm/router.py`, which reserves the cost, waits for the limiter, makes the call, settles the cost, and then retries or falls back if needed.
+## Model calls
 
-The `openai` (Chat Completions) and `anthropic` (Messages) adapters turn every reply and error into the same types:
+Every call goes through one router: reserve the cost, wait for the rate limit, call the model, settle the cost, then retry or fall back if needed. The `openai` and `anthropic` adapters turn every provider's replies and errors into the same few types, so the router never looks at a provider's format. Keys are never written to error messages.
 
-- `RateLimited`, marked daily or not;
-- `ServerBusy`;
-- `Unauthorized`;
-- `Truncated`, when the reply stopped at the output cap;
-- `ProviderError`, with `retryable` and `may_have_run` flags.
+### Rate limits
 
-The router never looks at a provider's response shape. Keys and account ids are scrubbed from error messages.
+- Limits are sliding windows ("at most N requests in any 60 seconds"), because that is how providers count. A token bucket can let almost twice the limit through in one minute.
+- Each call books its start time on arrival, so requests keep their order. If the booked start is past the deadline, the request fails at once with `429` and `Retry-After` instead of waiting to fail. No call starts with less than 5 seconds left.
 
-### Limiter
+### Spending
 
-Each model has sliding windows of the form "in any 60 seconds, at most N requests and T tokens", plus optional per-day and output-tokens-per-minute windows. A token bucket that starts full can let nearly 2N requests through in one 60-second span, and a provider that counts by window rejects that, so the limiter uses windows instead. Input tokens are estimated as characters / 3, which deliberately errs high, plus the output cap; the estimate is replaced by the provider's reported usage once the call returns.
-
-Each call books its start time on arrival, after every call already booked, so requests keep their arrival order and each one knows its turn immediately. If that turn is past the request deadline, the call fails at once with `rate_limited` and a `Retry-After`. The first load run against the container showed what happens otherwise: requests queued until the deadline only to find out they were too late. A cancelled call gives its place back. No call starts with less than 5 seconds left, because it would rarely finish, and a call cut off by the deadline is still charged. Models that share one provider allowance can share a `quota_group`.
-
-### Ledger
-
-- Before each call, the worst case (estimated input plus the full output cap, at list price) is reserved against both the request's cap and the total budget. A call that cannot be covered is never made, so no cap is ever crossed, even with many requests in flight.
-- After the call, the reservation is settled at the real cost:
-  - real usage on success;
-  - the full hold when the provider may have done the work (timeout, 5xx, truncated reply);
-  - nothing when the provider refused the call (401, 429, connection refused).
-- Amounts are kept in whole nano-dollars, so totals come out exact whatever order calls finish in.
-- The total is saved to `data/state/spend.json` after every settle and survives restarts.
+- Before a call, the worst-case cost is reserved against the request cap and the total budget. A call that cannot be covered is never made, so no cap is ever crossed.
+- After a call, the real cost is settled: actual usage on success, the full reservation when the provider may have done the work (timeout, 5xx, cut-off reply), and nothing when it refused the call.
+- Amounts are kept in whole nano-dollars so totals are exact, and the total is saved to disk.
 
 ### Retries and fallback
 
-- Only `retryable` errors are retried on the same model, at most twice, with exponential backoff. Jitter keeps requests that failed together from retrying together, and `Retry-After` is honoured.
-- A daily limit, or a wait of two minutes or more, rests the model and moves straight to the next one. A cut-off reply does too, since the same call would stop in the same place.
-- Fallbacks come only from config; the router never makes one up.
-- In the live service only, a model that can start now goes ahead of one whose minute is full. On a free tier a single request can use up a model's minute, and an idle fallback that answers at once is better than waiting. Evaluation and optimize turn this off and wait, so each score belongs to the model being measured.
+- Temporary errors are retried twice on the same model with backoff and jitter.
+- A daily limit, a long wait or a cut-off reply moves to the next model in the config.
+- In the live service, a model that can start now goes ahead of one whose minute is full. Evaluation and optimize turn this off, so each score belongs to the model being measured.
 
-### Output caps
-
-Analyze gets 400 tokens, and draft and repair get 2,500 each. Reasoning models count their thinking against the cap, and the draft cap leaves room for that. Repair has the same cap as the draft because repairing a mostly failed draft means writing nearly a full answer; at 1,500 tokens, real repairs were being cut off mid-reply.
+Output caps are 400 tokens for analyze and 2,500 for draft and repair. Reasoning models spend part of the cap on thinking, and repairing a mostly failed draft means writing nearly a full answer.
 
 ## Evaluation and optimizer
 
-`evaluate` and `optimize` cache every model reply. The key is a hash of everything that changes the answer: API, URL, model, params, JSON mode, both prompt texts and the output cap. Editing a prompt therefore misses the cache. A replay reports the original tokens, cost and latency, so a resumed run shows what the calls really took; only the budget counts a replay as free. The live service never caches, because two users asking the same question should not share one answer's spend line.
+- Every model reply is cached under a hash of the full request, so a run stopped by a daily limit resumes for free. A replay reports its original cost and latency. The live service never caches.
+- The judge makes one call per answer, after code has already checked sections, documents and quotes. It only answers what needs reading: which items cover each point, and whether each quote supports its claim. It is the most expensive model unless `--judge` names another.
+- The optimizer estimates each run's cost from the tokens used so far and skips a run that would go over budget.
+- Time spent waiting for a free-tier window is left out of latency, because it measures the allowance and not the model.
 
-The judge:
+## Startup
 
-- One call per answer covers all the key points and all the claims, which saves free quota.
-- Before the call, code settles everything it can: sections, cited documents, and whether each quote is on its page.
-- The judge answers only what needs reading: which items cover each point, and whether each claim's quotes support it.
-- The judge is the dearest model unless `--judge` names another. Price stands in for capability, so the code does not have to name a model.
+- With no `selected.yaml`, every step uses the first model in `models.yaml`, so the service works before optimize has ever run.
+- With no index, the service still starts and answers `503 no_documents` until ingest has run.
 
-The staged search (README, "Choosing models") keeps the number of full-set runs small, which matters on free quota.
+## Trade-offs
 
-- The baseline is the dearest model that can fit each step's output. A model whose per-minute output limit is below a step's cap cannot run that step at all. The large model is refused any draft-sized call, so it can only analyze and judge.
-- Each run's cost is estimated from the tokens each step has actually used so far, and the run is skipped if it would go past what is left of the budget. The judge counts toward the budget but not toward cost per answer.
-- A quota stop exits cleanly, and the next run resumes from the cache.
-
-Evaluate uses the routes the service would start with, without fallbacks, through the same pipeline. Time spent waiting for a free-tier per-minute window is reported separately and left out of latency, because it measures the allowance and says nothing about the model.
-
-## Startup and config
-
-- If `selected.yaml` is missing or names unknown models, every step uses the first model in `models.yaml` and a warning is logged. The service works before optimize has ever run.
-- A model whose key variable is unset is skipped with a warning.
-- If there is no index, the service still starts, `/v1/plan` answers 503 `no_documents`, and `/healthz` says so. An index built later is picked up on the next request.
-
-## Known trade-offs
-
-- The limiter and ledger live in memory, so the service runs one uvicorn worker. Moving both into a shared store (Redis, or a database with row locks for the ledger) is the step to several workers or machines.
-- A request reserves the full output cap before each call. Under a tight total budget, requests waiting their turn can hold money that later turns out not to be spent, and a request may be refused that would actually have fit. The design accepts that to make sure it never overspends.
-- The optimizer chooses models on the evaluation set and reports on the same set.
+- Spend and rate limits live in memory, so the service runs one worker. More workers would need a shared store such as Redis.
+- Reserving the full output cap can refuse a request that would actually have fit under a tight budget. That is the price of never overspending.
+- The optimizer chooses and reports on the same 29 scenarios.
