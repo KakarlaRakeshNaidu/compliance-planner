@@ -41,7 +41,7 @@ Code checks the labels against the indexed page text (`planner/evaluation/gold.p
 - When another in-force document repeats a gold quote word for word, that document is added as an accepted citation. The 2026 trading software circular restates much of the 2025 standards, and the first evaluation run marked an answer wrong for citing the 2026 restatement.
 - Every `absent` term is searched for as whole words across every page of every document, and must not be found. This check caught one wrong claim while the set was being written: "machine learning" does appear, on 16 p89 and 16 p229, in passages about reporting by market infrastructure institutions.
 
-Code cannot tell whether a point is the right reading of the rule. A sample of points was set aside for human review, and the write-up says which ones were checked.
+Code cannot tell whether a point is the right reading of the rule. Ten points where the reading matters most were checked against the cited pages in context, one each from s02, s05, s06, s13, s16, s17, s18, s19, s20 and s24, and all ten held. The registry's statuses and links, and the eight lines restored in file 03, were checked the same way against the rendered pages.
 
 ## The four measures
 
