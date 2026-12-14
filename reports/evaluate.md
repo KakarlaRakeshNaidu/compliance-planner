@@ -1,67 +1,69 @@
 # Evaluation report
 
-Set: `eval/scenarios.jsonl`, 29 answers. Models: analyze small-fast, draft small-fast, repair small-fast. Judge: large.
+Set: `eval/scenarios.jsonl`, 29 answers. Models: analyze small-fast, draft medium, repair medium. Judge: large.
 
 | Measure | Value |
 | --- | --- |
-| Accuracy | 0.57 (46 of 81 key points) |
-| Hallucination rate | 0.32 (37 of 114 claims) |
-| Cost per answer | $0.00143 |
-| Latency p50 / p95 | 3.9 s / 9.0 s |
+| Accuracy | 0.51 (41 of 81 key points) |
+| Hallucination rate | 0.20 (23 of 115 claims) |
+| Cost per answer | $0.00281 |
+| Latency p50 / p95 | 5.5 s / 8.8 s |
 
-Judge spend, not in cost per answer: $0.05957. Latency leaves out time spent waiting for a model's per-minute window. Failed answers: 0. Answers the judge could not score: 0.
+Judge spend, not in cost per answer: $0.06212. Latency leaves out time spent waiting for a model's per-minute window. Failed answers: 0. Answers the judge could not score: 0.
 
 | Scenario | Kind | Key points covered | Claims flagged | Cost | Latency | Repaired |
 | --- | --- | --- | --- | --- | --- | --- |
-| s01 | brief | 2 of 6 | 1 of 4 | $0.00207 | 7.9 s | yes |
-| s02 | brief | 1 of 5 | 2 of 6 | $0.00218 | 5.7 s | yes |
-| s03 | brief | 3 of 4 | 0 of 6 | $0.00195 | 6.4 s | yes |
-| s04 | not_allowed | 2 of 3 | 0 of 3 | $0.00192 | 5.9 s | yes |
-| s05 | not_allowed | 1 of 2 | 2 of 5 | $0.00106 | 3.9 s | no |
-| s06 | not_allowed | 2 of 2 | 2 of 5 | $0.00108 | 4.3 s | no |
-| s07 | not_allowed | 2 of 2 | 0 of 4 | $0.00097 | 3.7 s | no |
-| s08 | not_allowed | 3 of 3 | 1 of 3 | $0.00477 | 18.6 s | yes |
-| s09 | not_allowed | 2 of 2 | 3 of 5 | $0.00100 | 3.3 s | no |
-| s10 | not_allowed | 2 of 2 | 0 of 2 | $0.00078 | 2.1 s | no |
-| s11 | not_allowed | 2 of 2 | 2 of 4 | $0.00087 | 2.2 s | no |
-| s12 | not_allowed | 1 of 2 | 0 of 4 | $0.00316 | 9.0 s | yes |
-| s13 | not_settled | 1 of 3 | 0 of 3 | $0.00085 | 3.0 s | no |
-| s14 | not_settled | 0 of 3 | 2 of 5 | $0.00157 | 5.0 s | yes |
-| s15 | not_settled | 2 of 3 | 3 of 3 | $0.00102 | 3.1 s | no |
-| s16 | not_settled | 4 of 4 | 2 of 6 | $0.00099 | 3.9 s | no |
-| s17 | not_settled | 2 of 3 | 2 of 6 | $0.00118 | 5.0 s | no |
-| s18 | amended | 1 of 2 | 1 of 1 | $0.00078 | 3.0 s | no |
-| s19 | amended | 0 of 3 | 0 of 1 | $0.00075 | 2.8 s | no |
-| s20 | amended | 1 of 2 | 1 of 2 | $0.00136 | 4.2 s | yes |
-| s21 | amended | 1 of 2 | 1 of 4 | $0.00088 | 3.4 s | no |
-| s22 | amended | 0 of 2 | 1 of 1 | $0.00158 | 6.8 s | yes |
-| s23 | plan | 1 of 3 | 3 of 7 | $0.00116 | 3.6 s | no |
-| s24 | not_allowed | 2 of 2 | 2 of 3 | $0.00082 | 2.7 s | no |
-| s25 | plan | 1 of 3 | 0 of 5 | $0.00096 | 2.7 s | no |
-| s26 | plan | 3 of 3 | 1 of 6 | $0.00108 | 3.2 s | no |
-| s27 | plan | 2 of 3 | 0 of 1 | $0.00169 | 4.2 s | yes |
-| s28 | plan | 2 of 3 | 4 of 6 | $0.00207 | 5.4 s | yes |
-| s29 | plan | 0 of 2 | 1 of 3 | $0.00084 | 2.2 s | no |
+| s01 | brief | 4 of 6 | 3 of 9 | $0.00385 | 11.0 s | yes |
+| s02 | brief | 1 of 5 | 2 of 6 | $0.00365 | 6.9 s | yes |
+| s03 | brief | 2 of 4 | 1 of 5 | $0.00305 | 6.4 s | yes |
+| s04 | not_allowed | 2 of 3 | 2 of 6 | $0.00219 | 5.5 s | no |
+| s05 | not_allowed | 1 of 2 | 0 of 5 | $0.00417 | 8.8 s | yes |
+| s06 | not_allowed | 2 of 2 | 1 of 6 | $0.00374 | 7.2 s | yes |
+| s07 | not_allowed | 2 of 2 | 2 of 5 | $0.00313 | 5.4 s | yes |
+| s08 | not_allowed | 3 of 3 | 0 of 4 | $0.00323 | 5.3 s | yes |
+| s09 | not_allowed | 1 of 2 | 2 of 5 | $0.00333 | 6.1 s | yes |
+| s10 | not_allowed | 2 of 2 | 1 of 4 | $0.00296 | 4.9 s | yes |
+| s11 | not_allowed | 2 of 2 | 0 of 2 | $0.00155 | 2.4 s | no |
+| s12 | not_allowed | 1 of 2 | 1 of 5 | $0.00360 | 7.4 s | yes |
+| s13 | not_settled | 0 of 3 | 1 of 2 | $0.00276 | 5.7 s | yes |
+| s14 | not_settled | 0 of 3 | 1 of 6 | $0.00321 | 6.6 s | yes |
+| s15 | not_settled | 1 of 3 | 0 of 0 | $0.00130 | 1.9 s | no |
+| s16 | not_settled | 4 of 4 | 0 of 4 | $0.00173 | 3.6 s | no |
+| s17 | not_settled | 2 of 3 | 0 of 3 | $0.00338 | 6.3 s | yes |
+| s18 | amended | 1 of 2 | 1 of 1 | $0.00146 | 2.8 s | no |
+| s19 | amended | 0 of 3 | 1 of 3 | $0.00297 | 4.8 s | yes |
+| s20 | amended | 1 of 2 | 0 of 2 | $0.00266 | 4.9 s | yes |
+| s21 | amended | 1 of 2 | 0 of 3 | $0.00161 | 3.2 s | no |
+| s22 | amended | 0 of 2 | 0 of 0 | $0.00286 | 6.2 s | yes |
+| s23 | plan | 2 of 3 | 1 of 7 | $0.00229 | 4.8 s | no |
+| s24 | not_allowed | 2 of 2 | 1 of 4 | $0.00290 | 4.2 s | yes |
+| s25 | plan | 1 of 3 | 1 of 5 | $0.00331 | 8.0 s | yes |
+| s26 | plan | 1 of 3 | 0 of 4 | $0.00346 | 5.5 s | yes |
+| s27 | plan | 1 of 3 | 0 of 3 | $0.00168 | 3.2 s | no |
+| s28 | plan | 1 of 3 | 1 of 5 | $0.00390 | 7.6 s | yes |
+| s29 | plan | 0 of 2 | 0 of 1 | $0.00144 | 3.2 s | no |
 
 Missed key points:
 
 - s01 (plan): The threshold is 10 orders per second per exchange.
-- s01 (plan): Take the tech-savvy undertaking from each such client.
-- s01 (plan): API access is authenticated with two-factor authentication.
 - s01 (open_questions): Whether the broker must mandate a Python version or interpreter is not addressed.
 - s02 (plan): The RA must become an empanelled algo provider before offering a black-box algo.
 - s02 (plan): Once registered, the exchange-assigned algo ID can be used across brokers.
 - s02 (plan): The strategy runs on each broker's servers.
 - s02 (plan): A registered black-box algo cannot be modified; a logic change needs fresh registration.
+- s03 (plan): The app must be empanelled with the exchanges as an algo provider.
 - s03 (plan): The broker does due diligence before onboarding the empanelled provider.
 - s04 (plan): Algos from algo providers are hosted on the broker's servers.
 - s05 (not_allowed): The API facility may only be used for the client's own trades.
+- s09 (not_allowed): Fees for individual and HUF clients are capped at Rs 1,51,000 per family per year.
 - s12 (plan): Algorithmic orders are routed through broker servers located in India.
 - s13 (open_questions): The documents conflict on whether client-tagged algo orders below the threshold need exchange registration.
 - s13 (plan): All orders received through the API are treated and tagged as algo orders.
+- s13 (plan): Below-threshold algos get a generic algo ID from the exchange.
 - s14 (open_questions): Copy or social trading is not addressed as such by the documents.
 - s14 (plan): Orders generated by automated logic are algo orders.
 - s14 (plan): The app must be empanelled as an algo provider.
+- s15 (plan): The client registers the algo with each exchange where it will be used.
 - s15 (plan): The client gives the details to the broker, who forwards them to the exchange.
 - s17 (plan): The research analyst discloses to clients the extent of its use of AI tools.
 - s18 (plan): The framework applies to all brokers from 1 April 2026.
@@ -72,13 +74,16 @@ Missed key points:
 - s21 (plan): Changes to a registered algorithm need prior exchange registration.
 - s22 (plan): That declaration was deleted from the auditor's certificate.
 - s22 (plan): The auditor's certificate per Annexure 4 is still part of registration.
-- s23 (plan): Each broker-built algo is registered with the exchange.
 - s23 (plan): For a black-box algo the broker submits an RA registration certificate in its own name.
 - s25 (plan): Unregistered algo orders carry algo ID 99999.
 - s25 (plan): API sessions are logged out daily before the next trading day.
+- s26 (plan): Notify the exchanges that the arrangement has ended.
+- s26 (plan): Deal only with empanelled algo providers.
 - s27 (plan): The client's undertaking gives up grievance recourse for losses from the algo's logic.
+- s27 (plan): The client is responsible for the strategy logic and its RMS requirements.
+- s28 (plan): Apply in the specified format and execute an undertaking.
 - s28 (plan): The exchange's turnaround for empanelment is T+30 working days.
 - s29 (plan): Keep a sound audit trail available for at least 5 years.
 - s29 (plan): Be able to identify the actual user and user ID behind each order.
 
-Before verify, 30 of 127 drafted claims had no citation or no quote found on the cited page; verify repaired or removed them.
+Before verify, 42 of 137 drafted claims had no citation or no quote found on the cited page; verify repaired or removed them.
