@@ -121,20 +121,29 @@ def write_selected(
     path.write_text("\n".join(header) + "\n" + body, encoding="utf-8")
 
 
-def before_after(outcome: Outcome) -> tuple[float | None, float | None]:
-    """Cost per answer on the full set: baseline ("before") and chosen ("after")."""
-    before = outcome.full(outcome.baseline)
-    after = (
-        outcome.chosen if outcome.chosen and outcome.chosen.stage == "full" else None
-    )
-    return (
-        before.summary.cost_per_answer_usd if before and before.summary else None,
-        after.summary.cost_per_answer_usd if after and after.summary else None,
-    )
+def before_after(outcome: Outcome) -> tuple[str, float | None, float | None]:
+    """Cost per answer of the baseline ("before") and the choice ("after").
+
+    Both on the same scenarios: the full set, or the screening ones when the
+    baseline could not be run in full.
+    """
+    chosen = outcome.chosen
+    found: tuple[str, float | None, float | None] = ("full set", None, None)
+    for stage, name in (("screen", "screening scenarios"), ("full", "full set")):
+        cost = {
+            t.combo: t.summary.cost_per_answer_usd
+            for t in outcome.trials
+            if t.stage == stage and t.summary is not None
+        }
+        before = cost.get(outcome.baseline)
+        after = None if chosen is None else cost.get(chosen.combo)
+        if before is not None and after is not None:
+            found = (name, before, after)
+    return found
 
 
 def markdown(outcome: Outcome, bar: float, judge: str) -> str:
-    before, after = before_after(outcome)
+    scenarios, before, after = before_after(outcome)
     lines = [
         "# Optimizer report",
         "",
@@ -149,7 +158,7 @@ def markdown(outcome: Outcome, bar: float, judge: str) -> str:
         ]
     lines += [
         "",
-        f"Cost per answer on the full set: before {_usd(before)} (baseline), after {_usd(after)} (chosen).",
+        f"Cost per answer on the {scenarios}: before {_usd(before)} (baseline), after {_usd(after)} (chosen).",
         "",
         "| Stage | Scenarios | Analyze | Draft | Accuracy | Hallucination | Cost/answer | p50 | p95 | Status |",
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",

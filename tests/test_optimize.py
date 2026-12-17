@@ -386,7 +386,11 @@ def test_reports_and_selection_are_written(tmp_path) -> None:  # type: ignore[no
     assert rows[1]["status"] == "skipped" and rows[1]["accuracy"] == ""
     assert rows[3]["repair"] == M and rows[3]["n_scenarios"] == "5"
 
-    assert before_after(outcome) == (pytest.approx(0.01), pytest.approx(0.002))
+    assert before_after(outcome) == (
+        "full set",
+        pytest.approx(0.01),
+        pytest.approx(0.002),
+    )
     text = markdown(outcome, 0.8, L)
     assert "before $0.01000 (baseline), after $0.00200 (chosen)" in text
 
@@ -400,6 +404,27 @@ def test_reports_and_selection_are_written(tmp_path) -> None:  # type: ignore[no
     # All on one provider: the others follow, cheapest first.
     assert loaded.steps["draft"].fallbacks == [S, L]
     assert selected.read_text().startswith("# Written by optimize.")
+
+
+def test_costs_are_compared_on_the_screen_when_the_baseline_has_no_full_run() -> None:
+    from planner.optimize.report import before_after
+    from planner.optimize.search import Outcome
+
+    before, after = Combo(L, L), Combo(S, L)
+    outcome = Outcome(
+        baseline=before,
+        trials=[
+            trial("screen", before, 0.9, cost=0.003),
+            trial("screen", after, 0.9, cost=0.002),
+            trial("full", after, 0.9, cost=0.0025),
+        ],
+    )
+    outcome.chosen = outcome.trials[-1]
+    assert before_after(outcome) == (
+        "screening scenarios",
+        pytest.approx(0.003),
+        pytest.approx(0.002),
+    )
 
 
 def output_capped(entry: ModelEntry, per_minute: int) -> ModelEntry:

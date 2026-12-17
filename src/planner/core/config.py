@@ -222,8 +222,8 @@ def load_routes(models_path: Path, selected_path: Path, env: dict[str, str]) -> 
             )
     if not usable:
         raise NoUsableModel(
-            "no usable model: every entry's api_key_env is unset "
-            f"({', '.join(m.api_key_env for m in models)})"
+            "no usable model, because none has its key set: "
+            f"{', '.join(dict.fromkeys(m.api_key_env for m in models))}"
         )
 
     known = {model.id for model in usable}
