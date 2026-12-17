@@ -23,6 +23,10 @@ class ConfigError(Exception):
     """Configuration that cannot be used, reported with a readable reason."""
 
 
+class NoUsableModel(ConfigError):
+    """Every model in the file is missing its key."""
+
+
 class Price(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -62,6 +66,9 @@ class ModelEntry(BaseModel):
     provider: str | None = None
     free_tier: bool | None = None
     json_mode: bool = False
+    # The most output to ask this model for in one call. Without it each step's
+    # own cap applies, cut to what the limits above and the budget allow.
+    max_output_tokens: int | None = Field(default=None, gt=0)
     # Models sharing one key's quota are paced together.
     quota_group: str | None = None
     # Extra request fields sent as-is, e.g. a lower reasoning effort that
@@ -77,10 +84,21 @@ class ModelEntry(BaseModel):
     def group(self) -> str:
         return self.quota_group or self.id
 
-    def fits_output(self, max_output_tokens: int) -> bool:
+    def fits_output(self, tokens: int) -> bool:
         """Whether one call may ask for this many output tokens at all."""
         limit = self.limits.output_tokens_per_minute
-        return limit is None or max_output_tokens <= limit
+        return limit is None or tokens <= limit
+
+    def output_cap(self, asked: int, input_tokens: int) -> int:
+        """The most output one call may ask for, given the step's cap and prompt."""
+        per_minute = self.limits.tokens_per_minute - input_tokens
+        options = [
+            asked,
+            per_minute,
+            self.max_output_tokens,
+            self.limits.output_tokens_per_minute,
+        ]
+        return min(n for n in options if n is not None)
 
     def cost_usd(self, input_tokens: int, output_tokens: int) -> float:
         price = self.price_per_million_tokens
@@ -203,7 +221,7 @@ def load_routes(models_path: Path, selected_path: Path, env: dict[str, str]) -> 
                 f"skipping model {model.id!r}: {model.api_key_env} is not set"
             )
     if not usable:
-        raise ConfigError(
+        raise NoUsableModel(
             "no usable model: every entry's api_key_env is unset "
             f"({', '.join(m.api_key_env for m in models)})"
         )

@@ -28,7 +28,7 @@ from planner.core.steps import Prompts
 from planner.docs.embed import load_embedder
 from planner.docs.retrieve import IndexMissing, Retriever
 from planner.evaluation.gold import GoldError, Scenario, load_scenarios
-from planner.evaluation.judge import JUDGE_MAX_OUTPUT, JUDGE_STEP, Judge
+from planner.evaluation.judge import JUDGE_REPLY_TOKENS, JUDGE_STEP, Judge
 from planner.evaluation.runner import EvalRun, Evaluator
 from planner.llm.base import CallRequest, CallResult, Provider
 from planner.llm.cache import CallCache
@@ -110,9 +110,9 @@ async def optimize(
     configured = load_routes(settings.models_path, settings.selected_path, env)
     models = configured.usable
     judge_id = configured.judge_id(args.judge)
-    if not configured.entry(judge_id).fits_output(JUDGE_MAX_OUTPUT):
+    if not configured.entry(judge_id).fits_output(JUDGE_REPLY_TOKENS):
         raise ConfigError(
-            f"judge {judge_id!r} cannot give {JUDGE_MAX_OUTPUT} output tokens in one call; "
+            f"judge {judge_id!r} cannot give {JUDGE_REPLY_TOKENS} output tokens in one call; "
             "choose another with --judge"
         )
     scenarios = load_scenarios(args.eval)
@@ -170,7 +170,7 @@ async def optimize(
             )
             evaluator = Evaluator(
                 planner,
-                Judge.load(router, settings.prompts_path),
+                Judge.load(router, settings.prompts_path, verifier),
                 verifier,
                 ledger,
                 request_cap_usd=settings.per_request_max_usd,
@@ -204,6 +204,7 @@ async def optimize(
             margin=args.margin,
             run=run,
             guard=guard,
+            judge_id=judge_id,
         )
         outcome = await search.run()
     cache.close()

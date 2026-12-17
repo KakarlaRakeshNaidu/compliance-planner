@@ -18,6 +18,9 @@ from planner.llm.base import CallRequest, CallResult, ProviderError
 Reply = CallResult | ProviderError | Callable[[CallRequest], CallResult]
 
 
+QUIET_TURNS = 100
+
+
 class FakeClock:
     """Virtual time: sleeping moves the clock instead of waiting."""
 
@@ -35,13 +38,13 @@ class FakeClock:
         self._wakes.append(wake)
         try:
             # The clock moves only to the earliest pending wake, so concurrent
-            # sleepers wake in time order, as they would in real time.
-            await asyncio.sleep(0)
+            # sleepers wake in time order, as they would in real time. Tasks
+            # that can still run go first: they take no virtual time.
             while self.now < wake:
-                if wake <= min(self._wakes):
-                    self.now = wake
-                else:
+                for _ in range(QUIET_TURNS):
                     await asyncio.sleep(0)
+                if wake <= min(self._wakes):
+                    self.now = max(self.now, wake)
         finally:
             self._wakes.remove(wake)
 

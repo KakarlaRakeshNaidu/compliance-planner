@@ -17,7 +17,11 @@ from planner.llm.base import StepPrompt, StepResult
 
 
 def cache_key(entry: ModelEntry, prompt: StepPrompt) -> str:
-    """Hash everything that changes the answer, so editing a prompt misses."""
+    """Hash everything that changes the answer, so editing a prompt misses.
+
+    The output cap is left out: only finished replies are kept, and those do
+    not depend on it.
+    """
     payload = {
         "api": entry.api,
         "base_url": entry.base_url,
@@ -26,7 +30,6 @@ def cache_key(entry: ModelEntry, prompt: StepPrompt) -> str:
         "json_mode": entry.json_mode,
         "system": prompt.system,
         "user": prompt.user,
-        "max_output_tokens": prompt.max_output_tokens,
     }
     text = json.dumps(payload, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(text.encode()).hexdigest()

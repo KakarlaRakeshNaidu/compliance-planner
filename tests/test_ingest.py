@@ -159,20 +159,42 @@ def test_lines_repeated_on_most_pages_are_furniture() -> None:
 def test_chunks_drop_furniture_and_never_cross_pages() -> None:
     body = " ".join(f"word{i}" for i in range(300))
     pages = [
-        Page("d.pdf", 1, f"Exchange Limited\n8.3 Retail Algos\n{body}\n1"),
+        Page("d.pdf", 1, f"Exchange Limited\n{body}\n1"),
         Page("d.pdf", 2, "Exchange Limited\nshort second page\n2"),
         Page("d.pdf", 3, "Exchange Limited\n3"),
     ]
 
-    chunks = make_chunks(pages, max_words=120)
+    chunks = make_chunks(pages, max_words=50)
 
     assert {c.page for c in chunks} == {1, 2}
     assert all("Exchange Limited" not in c.text for c in chunks)
-    assert all(len(c.text.split()) <= 120 for c in chunks)
+    assert all(len(c.text.split()) <= 50 for c in chunks)
     first_page_words = " ".join(c.text for c in chunks if c.page == 1).split()
-    assert first_page_words[0] == "8.3" and first_page_words[-1] == "word299"
-    # The section heading travels with every chunk under it, even across pages.
-    assert all(c.heading == "8.3 Retail Algos" for c in chunks)
+    assert first_page_words == body.split()
+
+
+def test_each_clause_is_a_chunk_that_carries_its_lead_in() -> None:
+    pages = [
+        Page(
+            "d.pdf",
+            1,
+            "8.3 The broker shall ensure that:\n"
+            "a) orders below\n10 orders per second are tagged;\n"
+            "b) every key belongs to one client.",
+        ),
+        Page("d.pdf", 2, "c) sessions end daily."),
+        Page("d.pdf", 3, "9. General provisions apply."),
+    ]
+
+    chunks = {c.text: c for c in make_chunks(pages)}
+
+    # "10 orders per second" starts a line but is not a new item.
+    assert "orders below 10 orders per second are tagged;" in chunks
+    lead = "The broker shall ensure that:"
+    assert chunks["every key belongs to one client."].heading == lead
+    # A list runs on to the next page; a new section ends it.
+    assert chunks["sessions end daily."].heading == lead
+    assert chunks["General provisions apply."].heading == ""
 
 
 def test_chunk_ids_are_stable() -> None:

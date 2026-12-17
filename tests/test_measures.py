@@ -93,6 +93,27 @@ def test_a_point_counts_only_in_its_section_and_with_its_document() -> None:
     assert not point_result(point("plan"), items, ["Z9"]).covered
 
 
+def test_another_document_in_force_proves_a_point_if_its_quote_supports_it() -> None:
+    items = answer_items(ANSWER, VERIFIER)
+    expected_elsewhere = point("plan", ("b.pdf",))
+
+    def result(status: str, current: frozenset[str] = VERIFIER.in_force) -> PointResult:
+        claims = {"P1": status}
+        return point_result(
+            expected_elsewhere,
+            items,
+            ["P1"],
+            claims=claims,  # type: ignore[arg-type]
+            current=current,
+        )
+
+    assert result("supported").covered
+    assert not result("supported").expected_document  # the strict share says no
+    assert not result("unsupported").covered
+    # The only document it cites is no longer in force.
+    assert not result("supported", current=frozenset({"b.pdf"})).covered
+
+
 def test_percentile_is_the_nearest_rank() -> None:
     values = list(range(1, 21))
     assert (percentile(values, 50), percentile(values, 95)) == (10, 19)
@@ -143,7 +164,7 @@ class JudgeSetup:
             sleep=self.clock.sleep,
             max_retries=0,
         )
-        self.judge = Judge.load(router, PROMPTS)
+        self.judge = Judge.load(router, PROMPTS, VERIFIER)
 
     async def score(self, answer: Answer, points: list[KeyPoint]) -> Scored:
         items = answer_items(answer, VERIFIER)

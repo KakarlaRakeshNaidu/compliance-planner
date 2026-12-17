@@ -98,7 +98,6 @@ class Load:
             sleep=self.clock.sleep,
             rng=lambda: 0.0,
             max_retries=0,
-            prefer_idle=True,
         )
         self.service = Service(
             settings,

@@ -160,7 +160,7 @@ def test_quote_on_another_page_gets_the_right_page(verifier: Verifier) -> None:
     ("citation", "status"),
     [
         (cite("the broker shall obtain"), "too_short"),
-        (cite(" ".join(["word"] * 41)), "too_long"),
+        (cite(" ".join(["word"] * 51)), "too_long"),
         (cite(UNDERTAKING, document="99_missing.pdf"), "unknown_document"),
         (cite(UNDERTAKING, page=3), "no_such_page"),
     ],
@@ -210,7 +210,7 @@ def test_supported_items_pass_with_bad_citations_removed(verifier: Verifier) -> 
         ],
         not_allowed=[
             NotAllowed(
-                what="Static IP for ordinary retail clients",
+                what="Giving static IP access first",
                 alternative="Classify the client properly",
                 citations=[cite("before giving static IP access, and shall keep it")],
             )

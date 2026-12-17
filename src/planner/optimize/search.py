@@ -1,20 +1,25 @@
 """Find the cheapest models for analyze and draft that still meet the quality bar.
 
-1. Baseline: on each step, the dearest model whose limits let it give that
-   step's full output, run on the screening subset. If it misses the bar
-   there, say so at once.
+1. Baseline: on each step, the dearest model whose limits let it answer that
+   step, run on the screening subset. If it misses the bar there, say so at once.
 2. Swaps: for each step, try every other model while the other step keeps the
    baseline model. A model survives for a step if its screen accuracy is
    within a small margin of the bar.
-3. Full set: run the baseline (the "before" cost), then every combination of
-   survivors, cheapest measured cost first. Stop at the first that meets the
-   bar, and run one runner-up for comparison if the budget allows.
-4. If nothing meets the bar, say so and keep the best combination found.
+3. Full set: run every combination of survivors, cheapest measured cost first,
+   and stop at the first that meets the bar.
+4. For comparison only: the baseline on the full set (the "before" cost) and one
+   runner-up. The choice is already made, so running out of quota here does not
+   undo it.
+5. A run whose model is out of quota is recorded as stopped and the search goes
+   on with the others. It ends without a choice only when the best it has does
+   not meet the bar, because a stopped run might have.
+6. If nothing meets the bar, say so and keep the best combination found.
    When no model survived the screen, the best screened combination is also
    run on the full set, so "best found" compares full-set numbers and is not
    the baseline by default.
 
-Repair is not searched: it runs only when verify fails, so a small subset
+The judge never drafts while another model can: it would grade its own answers.
+Repair is not searched: it runs only when verify has doubts, so a small subset
 cannot measure it. It always uses the draft step's model.
 """
 
@@ -25,18 +30,14 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
 from planner.core.config import ConfigError, ModelEntry
-from planner.core.steps import ANALYZE_MAX_OUTPUT, DRAFT_MAX_OUTPUT, REPAIR_MAX_OUTPUT
 from planner.evaluation.gold import Scenario
 from planner.evaluation.measures import Summary
 from planner.evaluation.runner import EvalRun
 
 SEARCHED = ("analyze", "draft")
-# The most output a step may ask for. Repair runs on the draft model, so the
-# draft step must also fit repair's cap.
-STEP_OUTPUT = {
-    "analyze": ANALYZE_MAX_OUTPUT,
-    "draft": max(DRAFT_MAX_OUTPUT, REPAIR_MAX_OUTPUT),
-}
+# The output a full reply of each step takes. A model whose per-minute output
+# limit is below it could only give cut-off replies.
+STEP_OUTPUT = {"analyze": 400, "draft": 1500}
 
 
 @dataclass(frozen=True)
@@ -118,10 +119,6 @@ def capable(models: Sequence[ModelEntry], step: str) -> list[ModelEntry]:
     return [m for m in models if m.fits_output(STEP_OUTPUT[step])]
 
 
-class _Stopped(Exception):
-    pass
-
-
 class Search:
     def __init__(
         self,
@@ -133,9 +130,13 @@ class Search:
         margin: float,
         run: RunFn,
         guard: Guard,
+        judge_id: str = "",
     ) -> None:
         self.models = list(models)
         self.capable = {step: capable(models, step) for step in SEARCHED}
+        self.capable["draft"] = [
+            m for m in self.capable["draft"] if m.id != judge_id
+        ] or self.capable["draft"]
         for step, fit in self.capable.items():
             if not fit:
                 raise ConfigError(f"no configured model can answer the {step} step")
@@ -152,14 +153,16 @@ class Search:
                 dearest(self.capable["analyze"]).id, dearest(self.capable["draft"]).id
             )
         )
-        try:
-            await self._search(outcome)
-        except _Stopped as stop:
-            outcome.stopped_because = str(stop)
+        await self._search(outcome)
+        stopped = [t for t in outcome.trials if t.status == "stopped"]
+        if stopped:
             outcome.messages.append(
-                f"stopped: {stop}. Run the same command again to resume from the cache."
+                f"{len(stopped)} runs stopped at a quota: {stopped[0].note}. "
+                "Run the same command again later to finish them from the cache."
             )
-            return outcome
+            if not outcome.passed:
+                outcome.stopped_because = stopped[0].note
+                return outcome
         self._choose(outcome)
         return outcome
 
@@ -188,13 +191,16 @@ class Search:
                     survivors[step].append(model.id)
         outcome.survivors = survivors
 
-        # The full-set baseline is the "before" cost, whatever happens next.
-        await self._try(outcome, "full", baseline, self.full_set)
+        # A screened pair that did well counts by itself, even when the baseline
+        # run that would vouch for half of it was stopped.
+        screened = {t.combo for t in outcome.trials if self._survives(t)}
         candidates = sorted(
-            {Combo(a, d) for a in survivors["analyze"] for d in survivors["draft"]},
+            {Combo(a, d) for a in survivors["analyze"] for d in survivors["draft"]}
+            | screened,
             key=lambda c: (self.guard.per_answer_usd(c), str(c)),
         )
         if not candidates:
+            await self._try(outcome, "full", baseline, self.full_set)
             outcome.messages.append(
                 f"no model came within {self.margin:.2f} of the bar on the screen"
             )
@@ -210,13 +216,15 @@ class Search:
             )
             if trial.meets(self.bar):
                 outcome.chosen, outcome.passed = trial, True
-                if position + 1 < len(candidates):
-                    runner_up = candidates[position + 1]
-                    if outcome.full(runner_up) is None:
-                        await self._try(
-                            outcome, "full", runner_up, self.full_set, "runner-up"
-                        )
+                await self._compare(outcome, candidates[position + 1 : position + 2])
                 return
+
+    async def _compare(self, outcome: Outcome, runner_up: list[Combo]) -> None:
+        extra = [(outcome.baseline, "before"), *((c, "runner-up") for c in runner_up)]
+        for combo, note in extra:
+            if outcome.full(combo) is not None:
+                continue
+            await self._try(outcome, "full", combo, self.full_set, note)
 
     async def _try(
         self,
@@ -236,17 +244,12 @@ class Search:
         run = await self.run_fn(combo, scenarios)
         self.guard.observe(combo, run)
         if not run.complete:
-            outcome.trials.append(
-                Trial(
-                    stage,
-                    combo,
-                    len(scenarios),
-                    estimate,
-                    "stopped",
-                    note=run.stopped_because or "",
-                )
+            reason = run.stopped_because or "the run stopped"
+            trial = Trial(
+                stage, combo, len(scenarios), estimate, "stopped", note=reason
             )
-            raise _Stopped(run.stopped_because or "the run stopped")
+            outcome.trials.append(trial)
+            return trial
         trial = Trial(
             stage, combo, len(scenarios), estimate, "ran", run.summary(), note
         )

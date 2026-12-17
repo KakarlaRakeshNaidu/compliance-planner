@@ -21,6 +21,7 @@ def run_json(run: EvalRun, about: dict[str, Any]) -> dict[str, Any]:
         },
         "measures": {
             "accuracy": round(summary.accuracy, 4),
+            "accuracy_expected_documents_only": round(summary.strict_accuracy, 4),
             "hallucination_rate": round(summary.hallucination_rate, 4),
             "cost_per_answer_usd": round(summary.cost_per_answer_usd, 6),
             "p50_latency_ms": summary.p50_latency_ms,

@@ -14,6 +14,7 @@ from typing import Any
 
 import httpx
 
+from planner.api.errors import ApiError
 from planner.core.config import STEPS, Routing, load_routes
 from planner.core.pipeline import PlanOutcome, Planner
 from planner.core.settings import Settings
@@ -110,6 +111,20 @@ class Service:
         }
 
 
+class WithoutModels:
+    """Stands in for the service until a model has a key, so that a container
+    started without one says what is missing instead of stopping."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+
+    async def plan(self, scenario: str, max_cost_usd: float | None) -> PlanOutcome:
+        raise ApiError(503, "no_models", f"{self.reason}; set one and restart")
+
+    def health(self) -> dict[str, Any]:
+        return {"status": "no_models", "warnings": [self.reason]}
+
+
 def build_service(
     settings: Settings, env: dict[str, str], client: httpx.AsyncClient
 ) -> Service:
@@ -127,7 +142,6 @@ def build_service(
         ledger,
         Limiter(),
         call_timeout_s=settings.call_timeout_s,
-        prefer_idle=True,
     )
     return Service(
         settings,

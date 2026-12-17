@@ -3,14 +3,18 @@
 Each limit is a sliding window: "in any 60 seconds, at most N requests and T
 tokens". A token bucket that starts full can let almost twice N through in one
 60-second span, which a provider counting by window would reject.
+
+A call holds its whole output cap until it finishes, then only what it used.
+Waiting callers look again whenever a call finishes, so room freed early is
+used early.
 """
 
 from __future__ import annotations
 
 import asyncio
+import math
 import time
-from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 
 from planner.core.config import ModelEntry
@@ -27,10 +31,15 @@ class TooLarge(ProviderError):
 # Compared by identity, so giving back one place never removes an equal one.
 @dataclass(eq=False)
 class Use:
-    """One call's place in a window. Its token count is corrected after the call."""
+    """One call's place in a window.
 
-    when: float
+    `ended` is None while the call runs. A provider may count a call when it
+    arrives or when it is answered; counting it from start until a full window
+    after its end stays inside the limit either way.
+    """
+
     tokens: int
+    ended: float | None = None
 
 
 @dataclass
@@ -38,23 +47,27 @@ class Window:
     length_s: float
     max_requests: int | None
     max_tokens: int | None
-    uses: deque[Use] = field(default_factory=deque)
+    uses: list[Use] = field(default_factory=list)
 
     def wait_s(self, tokens: int, now: float) -> float:
-        """Seconds until one more call of this size fits, 0 if it fits now."""
-        while self.uses and self.uses[0].when <= now - self.length_s:
-            self.uses.popleft()
+        """Seconds until one more call of this size fits, 0 if it fits now.
+
+        Infinite when that depends on a running call.
+        """
+        self.uses = [u for u in self.uses if self._expiry(u) > now]
         count = len(self.uses)
         used = sum(use.tokens for use in self.uses)
         if self._fits(count, used, tokens):
             return 0.0
-        # Find the oldest call whose expiry makes room.
-        for use in self.uses:
+        for use in sorted(self.uses, key=self._expiry):
             count -= 1
             used -= use.tokens
             if self._fits(count, used, tokens):
-                return use.when + self.length_s - now
-        return self.length_s
+                return self._expiry(use) - now
+        return math.inf
+
+    def _expiry(self, use: Use) -> float:
+        return math.inf if use.ended is None else use.ended + self.length_s
 
     def _fits(self, count: int, used: int, tokens: int) -> bool:
         if self.max_requests is not None and count + 1 > self.max_requests:
@@ -70,18 +83,16 @@ class Quota:
     day: Window | None
     output: Window | None = None
     blocked_until: float = 0.0
-    # The latest start booked so far; a new caller never starts before it.
-    last_start: float = 0.0
 
-    def windows(self) -> list[Window]:
-        return [self.minute] if self.day is None else [self.minute, self.day]
 
-    def sized(self, tokens: int, output_tokens: int) -> list[tuple[Window, int]]:
-        """Each window with what one call takes from it."""
-        pairs = [(window, tokens) for window in self.windows()]
-        if self.output is not None:
-            pairs.append((self.output, output_tokens))
-        return pairs
+@dataclass(frozen=True)
+class Option:
+    """One model a call could go to, and how big the call would be there."""
+
+    entry: ModelEntry
+    # Input plus the output cap.
+    tokens: int
+    output_tokens: int
 
 
 @dataclass
@@ -93,6 +104,12 @@ class Grant:
     output: Use | None = None
 
 
+@dataclass(eq=False)
+class _Waiter:
+    deadline: float
+    groups: frozenset[str]
+
+
 class Limiter:
     def __init__(
         self,
@@ -102,6 +119,8 @@ class Limiter:
         self.clock = clock
         self.sleep = sleep
         self._quotas: dict[str, Quota] = {}
+        self._waiting: list[_Waiter] = []
+        self._changed = asyncio.Event()
 
     def _quota(self, entry: ModelEntry) -> Quota:
         quota = self._quotas.get(entry.group)
@@ -125,105 +144,134 @@ class Limiter:
         return quota
 
     async def acquire(
-        self, entry: ModelEntry, tokens: int, deadline: float, output_tokens: int = 0
-    ) -> Grant:
-        """Book the earliest start that fits every window, then wait for it.
+        self, options: Sequence[Option], deadline: float
+    ) -> tuple[Option, Grant]:
+        """Wait until one of the models has room and take it, first option first.
 
-        Fails at once if that start is past deadline. Each caller books its
-        start on arrival, so one queued behind others learns straight away that
-        it is too late instead of waiting its turn to find out.
-
-        tokens is input plus the output cap; output_tokens is the output cap
-        alone, counted only against an output-tokens window.
+        Callers waiting for the same model are served by deadline, so a request
+        that is half done goes before one that has just arrived. Raises
+        RateLimited once no model can have room before the deadline.
         """
-        quota = self._quota(entry)
-        for window, size in quota.sized(tokens, output_tokens):
+        fitting = [o for o in options if self.too_large(o) is None]
+        if not fitting:
+            raise TooLarge(self.too_large(options[0]) or "no model given")
+        me = _Waiter(deadline, frozenset(o.entry.group for o in fitting))
+        self._waiting.append(me)
+        self._waiting.sort(key=lambda waiter: waiter.deadline)
+        try:
+            while True:
+                now = self.clock()
+                waits = [(self._wait(o, now), o) for o in fitting]
+                if self._is_next(me):
+                    for wait, option in waits:
+                        if wait <= 0:
+                            return option, self._take(option)
+                # Daily quotas do not come back in time, so say so at once.
+                soonest = min(wait for wait, _ in waits)
+                if now >= deadline or (
+                    math.isfinite(soonest) and now + soonest > deadline
+                ):
+                    raise self._refusal(fitting, soonest, now)
+                await self._pause(min(soonest or math.inf, deadline - now))
+        finally:
+            self._waiting.remove(me)
+            self._wake()
+
+    def too_large(self, option: Option) -> str | None:
+        """Why this call could never run on this model, or None."""
+        for window, size in self._sized(option):
             if window.max_tokens is not None and size > window.max_tokens:
-                raise TooLarge(
-                    f"{entry.id} cannot take {size} tokens in one call "
+                return (
+                    f"{option.entry.id} cannot take {size} tokens in one call "
                     f"(limit {window.max_tokens} per {int(window.length_s)}s)"
                 )
-
-        # No await between finding the start and booking it, so callers are
-        # booked in arrival order. Starts only move forward, which is why each
-        # window needs checking only at the booked start.
-        now = self.clock()
-        start, daily = max(now, quota.last_start), False
-        while True:
-            if start < quota.blocked_until:
-                start, daily = quota.blocked_until, True
-            waits = [
-                (w.wait_s(size, start), w is quota.day)
-                for w, size in quota.sized(tokens, output_tokens)
-            ]
-            wait, day_full = max(waits)
-            if wait <= 0:
-                break
-            start += wait
-            daily = daily or day_full
-        if start > deadline:
-            raise RateLimited(
-                f"{entry.id} is at its {'daily' if daily else 'per-minute'} limit",
-                retry_after_s=start - now,
-                daily=daily,
-            )
-
-        uses = [Use(start, tokens) for _ in quota.windows()]
-        for window, use in zip(quota.windows(), uses, strict=True):
-            window.uses.append(use)
-        output = None
-        if quota.output is not None:
-            output = Use(start, output_tokens)
-            quota.output.uses.append(output)
-        quota.last_start = start
-        grant = Grant(uses=uses, output=output)
-
-        try:
-            while (left := start - self.clock()) > 0:
-                await self.sleep(left)
-        except BaseException:
-            self._give_back(quota, grant)
-            raise
-        # A provider can report its daily quota gone while this caller waited.
-        now = self.clock()
-        if now < quota.blocked_until:
-            self._give_back(quota, grant)
-            raise RateLimited(
-                f"{entry.id} is at its daily limit",
-                retry_after_s=quota.blocked_until - now,
-                daily=True,
-            )
-        return grant
-
-    def _give_back(self, quota: Quota, grant: Grant) -> None:
-        """Free a booked place that will not be used."""
-        for window, use in zip(quota.windows(), grant.uses, strict=True):
-            if use in window.uses:
-                window.uses.remove(use)
-        if quota.output is not None and grant.output is not None:
-            if grant.output in quota.output.uses:
-                quota.output.uses.remove(grant.output)
-        # last_start stays: the freed start was already the earliest a next
-        # caller could have, and windows have dropped uses older than it.
-
-    def wait_s(self, entry: ModelEntry, tokens: int) -> float:
-        """Seconds until a call of this size could start, without taking a place."""
-        quota = self._quota(entry)
-        now = self.clock()
-        if now < quota.blocked_until:
-            return quota.blocked_until - now
-        return max(window.wait_s(tokens, now) for window in quota.windows())
+        return None
 
     def record(
         self, grant: Grant, actual_tokens: int, output_tokens: int | None = None
     ) -> None:
-        """Replace the estimates with what the provider reported."""
+        """The call ended: replace its estimates with what it really used."""
+        now = self.clock()
         for use in grant.uses:
-            use.tokens = actual_tokens
-        if grant.output is not None and output_tokens is not None:
-            grant.output.tokens = output_tokens
+            use.tokens, use.ended = actual_tokens, now
+        if grant.output is not None:
+            grant.output.ended = now
+            if output_tokens is not None:
+                grant.output.tokens = output_tokens
+        self._wake()
 
     def cool_down(self, entry: ModelEntry, seconds: float) -> None:
-        """Stop using a model for a while, e.g. after its daily quota ran out."""
+        """Stop using a model for a while, because its provider said to wait."""
         quota = self._quota(entry)
         quota.blocked_until = max(quota.blocked_until, self.clock() + seconds)
+        self._wake()
+
+    def _sized(self, option: Option) -> list[tuple[Window, int]]:
+        """Each window with what one call takes from it."""
+        quota = self._quota(option.entry)
+        pairs = [(quota.minute, option.tokens)]
+        if quota.day is not None:
+            pairs.append((quota.day, option.tokens))
+        if quota.output is not None:
+            pairs.append((quota.output, option.output_tokens))
+        return pairs
+
+    def _wait(self, option: Option, now: float) -> float:
+        blocked = max(self._quota(option.entry).blocked_until - now, 0.0)
+        return max(
+            blocked, *(window.wait_s(size, now) for window, size in self._sized(option))
+        )
+
+    def _is_next(self, me: _Waiter) -> bool:
+        """No caller with an earlier deadline waits for one of the same models."""
+        for waiter in self._waiting:
+            if waiter is me:
+                return True
+            if waiter.groups & me.groups:
+                return False
+        return True
+
+    def _take(self, option: Option) -> Grant:
+        quota = self._quota(option.entry)
+        grant = Grant(uses=[])
+        for window in (quota.minute, quota.day):
+            if window is not None:
+                use = Use(option.tokens)
+                window.uses.append(use)
+                grant.uses.append(use)
+        if quota.output is not None:
+            grant.output = Use(option.output_tokens)
+            quota.output.uses.append(grant.output)
+        return grant
+
+    def _refusal(
+        self, options: Sequence[Option], soonest: float, now: float
+    ) -> RateLimited:
+        daily = all(
+            self._quota(o.entry).blocked_until - now > MINUTE
+            or (
+                (day := self._quota(o.entry).day) is not None
+                and day.wait_s(o.tokens, now) > 0
+            )
+            for o in options
+        )
+        names = ", ".join(o.entry.id for o in options)
+        return RateLimited(
+            f"{names} at {'daily' if daily else 'per-minute'} limit",
+            retry_after_s=soonest if math.isfinite(soonest) else MINUTE,
+            daily=daily,
+        )
+
+    async def _pause(self, seconds: float) -> None:
+        """Until the time passes or another call frees room, whichever is first."""
+        changed = asyncio.ensure_future(self._changed.wait())
+        slept = asyncio.ensure_future(self.sleep(seconds))
+        try:
+            await asyncio.wait({changed, slept}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            changed.cancel()
+            slept.cancel()
+
+    def _wake(self) -> None:
+        self._changed.set()
+        self._changed = asyncio.Event()

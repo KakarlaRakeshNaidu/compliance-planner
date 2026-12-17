@@ -35,8 +35,8 @@ from compliance_planner_client.errors import (
 from compliance_planner_client.models import ErrorBody, PlanRequest, PlanResponse
 
 DEFAULT_BASE_URL = "http://127.0.0.1:8000"
-# The service gives a request 60 s by default; a little more lets its own 504 arrive.
-DEFAULT_TIMEOUT_S = 90.0
+# The service gives a request 180 s by default; a little more lets its own 504 arrive.
+DEFAULT_TIMEOUT_S = 210.0
 DEFAULT_MAX_RETRIES = 2
 BASE_DELAY_S = 0.5
 # A longer Retry-After means the quota is gone for a while: raise, don't wait.

@@ -44,8 +44,20 @@ def index(tmp_path: Path) -> Path:
     # The old edition's first page has one extra line the new edition dropped.
     write_pdf(raw / OLD, [f"{SHARED}\nsent by facsimile", OLD_ONLY])
     write_pdf(raw / NEW, [f"This circular replaces a.\n{SHARED}"])
-    write_pdf(raw / BASE, ["Static IP whitelisting is required for API orders."])
-    write_pdf(raw / FIX, ["The following sections shall stand revised."])
+    write_pdf(
+        raw / BASE,
+        [
+            "Static IP whitelisting is required for API orders.",
+            "The provider shall complete its ISO certificate within six months.",
+        ],
+    )
+    write_pdf(
+        raw / FIX,
+        [
+            "The following sections shall stand revised.\n1.\n"
+            "The provider shall complete its ISO certificate within three months."
+        ],
+    )
     registry = tmp_path / "documents.yaml"
     registry.write_text(
         yaml.safe_dump(
@@ -64,13 +76,48 @@ def index(tmp_path: Path) -> Path:
                         changes=[link("amends", BASE, "shall stand revised")],
                     ),
                 ],
-                "conflicts": [{"document": BASE, "page": 1, "note": "two readings"}],
+                "conflicts": [
+                    {
+                        "document": BASE,
+                        "page": 1,
+                        "words": "Static IP whitelisting",
+                        "note": "two readings",
+                    }
+                ],
+                "replacements": [
+                    {
+                        "document": BASE,
+                        "page": 2,
+                        "words": "certificate within six months",
+                        "by": "d p1 | certificate within three months",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    topics = tmp_path / "topics.yaml"
+    topics.write_text(
+        yaml.safe_dump(
+            {
+                "topics": [
+                    {
+                        "id": "access",
+                        "about": "API access",
+                        "rules": ["c p1 | Static IP whitelisting"],
+                    },
+                    {
+                        "id": "certificates",
+                        "about": "ISO certificates",
+                        "rules": ["c p2 | certificate within six months"],
+                    },
+                ]
             }
         ),
         encoding="utf-8",
     )
     path = tmp_path / "corpus.sqlite"
-    build_index(raw, registry, path, "fake-v1", FakeEmbedder)
+    build_index(raw, registry, path, "fake-v1", FakeEmbedder, topics_path=topics)
     return path
 
 
@@ -79,8 +126,8 @@ def ids(passages: list[Passage]) -> list[str]:
 
 
 def test_fusion_puts_ids_both_rankings_like_first() -> None:
-    assert fuse([["a", "b", "c"], ["c", "a"]]) == ["a", "c", "b"]
-    assert fuse([]) == []
+    assert list(fuse([["a", "b", "c"], ["c", "a"]])) == ["a", "c", "b"]
+    assert fuse([]) == {}
 
 
 def test_query_words_are_quoted_so_user_text_is_never_fts_syntax() -> None:
@@ -107,52 +154,76 @@ def test_a_hit_on_replaced_text_is_swapped_for_the_same_text_in_the_new_edition(
     assert ids(passages) == [f"{NEW}#p1c1"]
 
 
-def test_text_the_new_edition_dropped_is_not_shown_for_current_questions(
-    index: Path,
-) -> None:
-    retriever = Retriever(index, None)
-    assert retriever.search(["legacy fax confirmation"], max_tokens=2000) == []
-    history = retriever.search(
-        ["legacy fax confirmation"], max_tokens=2000, history=True
-    )
-    assert ids(history) == [f"{OLD}#p2c1"]
-
-
-def test_change_question_keeps_old_and_new_side_by_side(index: Path) -> None:
+def test_text_the_new_edition_dropped_is_not_shown(index: Path) -> None:
     passages = Retriever(index, None).search(
-        ["audit trail years"], max_tokens=2000, history=True
+        ["legacy fax confirmation"], max_tokens=2000
     )
-    found = ids(passages)
-    assert f"{OLD}#p1c1" in found and f"{NEW}#p1c1" in found
-    assert found.index(f"{NEW}#p1c1") == found.index(f"{OLD}#p1c1") + 1
-    old = next(p for p in passages if p.document == OLD)
-    assert old.label == f"{OLD} p1 | dated 2026-01-01 | superseded by {NEW}"
+    assert all(p.document != OLD for p in passages)
 
 
-def test_labels_show_document_page_date_status_and_conflicts(index: Path) -> None:
+def test_a_picked_topic_brings_its_rules_before_any_search_hit(index: Path) -> None:
+    passages = Retriever(index, None).search(
+        ["audit trail"], max_tokens=2000, topics=["access"]
+    )
+    assert [p.topic for p in passages][:1] == ["access"]
+    assert passages[0].text.startswith("Static IP whitelisting")
+    assert any(p.document == NEW and p.topic == "" for p in passages)
+
+
+def test_a_replaced_clause_is_shown_as_its_replacement(index: Path) -> None:
+    """The register still points at the old wording; the newest rule must win."""
+    passages = Retriever(index, None).search(
+        ["unrelated"], max_tokens=2000, topics=["certificates"]
+    )
+    rule = passages[0]
+    assert rule.document == FIX and "three months" in rule.text
+    assert rule.replaced is not None and "six months" in rule.replaced.text
+    assert "REPLACES c p2" in rule.render()
+    assert all("six months" not in p.text for p in passages)
+
+
+def test_without_a_topic_the_best_scoring_ones_are_used(index: Path) -> None:
     passages = Retriever(index, None).search(
         ["static IP whitelisting"], max_tokens=2000
     )
-    base = next(p for p in passages if p.document == BASE)
-    assert base.label == (
-        f"{BASE} p1 | dated 2026-01-01 | in force, partly amended by {FIX}"
-        " | conflict: two readings"
+    assert passages[0].topic == "access"
+
+
+def test_labels_show_document_date_status_and_conflicts(index: Path) -> None:
+    retriever = Retriever(index, None)
+    base = retriever.search(["x"], max_tokens=2000, topics=["access"])[0]
+    assert base.label == (f"{BASE} (NSE, 2026-01-01), in force, amended by {FIX}")
+    assert base.disputed == "two readings"
+    assert base.render() == (
+        "[c p1] Static IP whitelisting is required for API orders."
     )
-    assert base.conflict == "two readings"
-    assert base.render().startswith(f"[{base.label}]\n")
-    current = Retriever(index, None).search(["audit trail"], max_tokens=2000)[0]
-    assert current.label == f"{NEW} p1 | dated 2026-01-01 | in force"
-    assert current.conflict == ""
+    current = next(
+        p
+        for p in retriever.search(["audit trail"], max_tokens=2000)
+        if p.document == NEW
+    )
+    assert current.label == f"{NEW} (NSE, 2026-01-01), in force, replaces {OLD}"
+    assert current.disputed == ""
+
+
+def test_words_no_document_has_are_found_in_any_form(index: Path) -> None:
+    retriever = Retriever(index, None)
+    assert retriever.unknown_words("Static-IP orders for Python copy-trading") == [
+        "python",
+        "copy-trading",
+    ]
+    # "registers" and "required" appear in other forms, or not at all needed.
+    assert retriever.unknown_words("The provider requires certificates") == []
+    # A name in front of a known word is not a new thing.
+    assert retriever.unknown_words("an IP-required order") == []
 
 
 def test_results_fit_the_context_budget(index: Path) -> None:
     retriever = Retriever(index, None)
-    everything = retriever.search(
-        ["order audit static IP"], max_tokens=10_000, history=True
-    )
-    assert len(everything) >= 3
+    everything = retriever.search(["order audit static IP"], max_tokens=10_000)
+    assert len(everything) >= 2
     budget = everything[0].tokens() + 1
-    cut = retriever.search(["order audit static IP"], max_tokens=budget, history=True)
+    cut = retriever.search(["order audit static IP"], max_tokens=budget)
     assert cut and sum(p.tokens() for p in cut) <= budget
     assert retriever.search(["order audit static IP"], max_tokens=0) == []
 

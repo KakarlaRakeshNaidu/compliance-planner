@@ -138,8 +138,8 @@ async def test_the_search_runs_in_stages_and_stops_at_the_cheapest_pass() -> Non
         ("screen", Combo(M, L)),
         ("screen", Combo(L, S)),
         ("screen", Combo(L, M)),
-        ("full", Combo(L, L)),  # baseline on the full set: the "before" cost
         ("full", Combo(S, M)),  # cheapest survivor combination passes
+        ("full", Combo(L, L)),  # baseline on the full set: the "before" cost
         ("full", Combo(S, L)),  # the next cheapest, as a runner-up for the table
     ]
     assert outcome.survivors == {"analyze": [L, S], "draft": [L, M]}
@@ -195,14 +195,24 @@ async def test_a_run_the_budget_cannot_cover_is_skipped_and_the_search_goes_on()
 
 
 @pytest.mark.anyio
-async def test_a_quota_stop_ends_the_search_without_a_choice() -> None:
-    script = Script({Combo(L, L): (1.0, 1.0)}, stop_at=Combo(M, L))
+async def test_a_quota_stop_does_not_end_the_search() -> None:
+    # The baseline's own model is out of quota; a cheaper pair still passes.
+    script = Script({Combo(S, L): (0.9, 0.9)}, stop_at=Combo(L, L))
+    outcome = await search(script).run()
+
+    assert outcome.trials[0].status == "stopped"
+    assert outcome.passed and outcome.stopped_because is None
+    assert outcome.chosen is not None and outcome.chosen.combo == Combo(S, L)
+    assert any("stopped at a quota" in message for message in outcome.messages)
+
+
+@pytest.mark.anyio
+async def test_no_choice_is_made_when_a_stopped_run_might_have_passed() -> None:
+    script = Script({Combo(L, L): (0.5, 0.5)}, stop_at=Combo(M, L))
     outcome = await search(script).run()
 
     assert outcome.stopped_because == "tokens per day reached"
     assert outcome.chosen is None and not outcome.passed
-    assert outcome.trials[-1].status == "stopped"
-    assert script.made[-1] == ("screen", Combo(M, L))
 
 
 @pytest.mark.anyio
@@ -222,6 +232,45 @@ async def test_any_models_file_works_without_code_changes() -> None:
         ("full", Combo("alpha", "alpha")),
     ]
     assert outcome.passed
+
+
+@pytest.mark.anyio
+async def test_a_quota_stop_in_the_comparison_keeps_the_choice() -> None:
+    @dataclass
+    class StopsBaselineInFull(Script):
+        async def __call__(
+            self, combo: Combo, scenarios: Sequence[Scenario]
+        ) -> EvalRun:
+            if combo == Combo(L, L) and len(scenarios) == len(FULL):
+                return fake_run(0, 0, stopped="tokens per day reached")
+            return await super().__call__(combo, scenarios)
+
+    script = StopsBaselineInFull({Combo(L, L): (1.0, 1.0), Combo(L, S): (1.0, 1.0)})
+    outcome = await search(script).run()
+
+    assert outcome.passed and outcome.stopped_because is None
+    assert outcome.chosen is not None and outcome.chosen.combo == Combo(L, S)
+    assert "stopped at a quota" in outcome.messages[-1]
+
+
+@pytest.mark.anyio
+async def test_the_judge_does_not_draft_while_another_model_can() -> None:
+    script = Script({Combo(L, M): (1.0, 1.0)})
+    searcher = search(script)
+    judged = Search(
+        MODELS,
+        SCREEN,
+        FULL,
+        bar=0.8,
+        margin=0.1,
+        run=script,
+        guard=OpenGuard(),
+        judge_id=L,
+    )
+    assert L in {m.id for m in searcher.capable["draft"]}
+    outcome = await judged.run()
+    assert outcome.baseline == Combo(L, M)
+    assert all(combo.draft != L for _, combo in script.made)
 
 
 def test_the_baseline_is_the_dearest_model() -> None:

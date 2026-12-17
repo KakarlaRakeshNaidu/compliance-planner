@@ -12,12 +12,18 @@ from fakes import FakeClock, ScriptedProvider, model_entry, ok, routing, write_p
 
 from planner.api.app import MAX_BODY_BYTES, create_app
 from planner.api.schemas import MAX_SCENARIO_CHARS
-from planner.api.service import Service
+from planner.api.service import WithoutModels, Service
 from planner.core.logs import JsonFormatter
 from planner.core.settings import Settings
-from planner.core.steps import ANALYZE_MAX_OUTPUT, Prompts, analyze_prompt
+from planner.core.steps import Prompts, analyze_prompt
 from planner.docs.ingest import build_index
-from planner.llm.base import CallRequest, CallResult, RateLimited, ServerBusy
+from planner.llm.base import (
+    MIN_OUTPUT_TOKENS,
+    CallRequest,
+    CallResult,
+    RateLimited,
+    ServerBusy,
+)
 from planner.llm.ledger import Ledger
 from planner.llm.limiter import Limiter
 from planner.llm.router import Router, estimate_tokens
@@ -26,16 +32,10 @@ PROMPTS = Path(__file__).parents[1] / "prompts"
 DOC = "01_rules.pdf"
 RULE = "The broker shall obtain an undertaking from every tech-savvy client"
 SCENARIO = "A broker wants to give static IP access to a tech-savvy client."
-ANALYSIS = json.dumps({"search_terms": ["undertaking"], "about_change": False})
+ANALYSIS = json.dumps({"topics": []})
 ANSWER = json.dumps(
     {
-        "plan": [
-            {
-                "step": "Take the undertaking",
-                "why": "the circular requires it",
-                "citations": [{"document": DOC, "page": 1, "quote": RULE}],
-            }
-        ],
+        "plan": [{"step": "Obtain an undertaking from every client", "rules": [1]}],
         "not_allowed": [],
         "open_questions": [],
     }
@@ -45,7 +45,9 @@ ANSWER = json.dumps(
 def build_corpus(tmp_path: Path) -> Path:
     raw = tmp_path / "raw"
     raw.mkdir(exist_ok=True)
-    write_pdf(raw / DOC, [f"{RULE}\nbefore giving static IP access."])
+    write_pdf(
+        raw / DOC, [f"1.\n{RULE}\n2.\nStatic IP access is given only afterwards."]
+    )
     registry = tmp_path / "documents.yaml"
     registry.write_text(
         yaml.safe_dump(
@@ -108,7 +110,6 @@ class Stack:
             sleep=self.clock.sleep,
             rng=lambda: 0.0,
             max_retries=0,
-            prefer_idle=True,
         )
         self.service = Service(
             self.settings,
@@ -280,11 +281,10 @@ async def test_a_budget_that_runs_out_mid_request_is_402_and_not_crossed(
 ) -> None:
     stack = Stack(index)
     entry = stack.routing.entry("a")
-    prompt = analyze_prompt(stack.service.prompts, SCENARIO)
-    analyze_hold = entry.cost_usd(estimate_tokens(prompt), ANALYZE_MAX_OUTPUT)
-    # A draft reserves at least its 2,500 output tokens, which costs 0.005 here.
-    cap = 0.004
-    assert analyze_hold < cap
+    prompt = analyze_prompt(stack.service.prompts, SCENARIO, [])
+    # Enough for the analyze call at its smallest size, too little for a draft
+    # once analyze has been paid.
+    cap = entry.cost_usd(estimate_tokens(prompt), MIN_OUTPUT_TOKENS) + 0.0001
 
     response = await post(stack, {"scenario": SCENARIO, "max_cost_usd": cap})
 
@@ -382,3 +382,16 @@ async def test_logs_carry_the_request_id_and_no_scenario_or_document_text(
     assert answered[0]["request_id"] in ids and answered[0]["plan"] == 1
     assert failed[0]["error_type"] == "all_providers_failed"
     assert {line["request_id"] for line in answered + failed} == ids
+
+
+@pytest.mark.anyio
+async def test_without_any_key_the_service_says_what_is_missing() -> None:
+    app = create_app(WithoutModels("no usable model: KEY is unset"))  # type: ignore[arg-type]
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
+        health = (await client.get("/healthz")).json()
+        reply = await client.post("/v1/plan", json={"scenario": SCENARIO})
+    assert health["status"] == "no_models"
+    assert reply.status_code == 503
+    assert reply.json()["error"]["type"] == "no_models"
+    assert "KEY is unset" in reply.json()["error"]["message"]

@@ -15,7 +15,8 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from planner.docs.model import Correction, IngestError, Page
+from planner.docs.model import Chunk, Correction, IngestError, Page
+from planner.verify.normalize import words
 
 Status = Literal["in_force", "partly_amended", "superseded"]
 
@@ -47,11 +48,36 @@ class Document(_Strict):
 
 
 class Conflict(_Strict):
-    """A page whose own wording contradicts itself or another source."""
+    """A clause whose wording contradicts another clause in force."""
 
     document: str
     page: int
+    words: str
     note: str
+
+
+class Replacement(_Strict):
+    """One clause a later document rewrote; `by` points at the new clause."""
+
+    document: str
+    page: int
+    words: str
+    by: str
+
+
+class Topic(_Strict):
+    """One entry of the obligation register: what it is about and its clauses."""
+
+    id: str
+    about: str
+    rules: tuple[str, ...]
+
+
+MAIN = "main"
+
+
+class _TopicsFile(_Strict):
+    topics: tuple[Topic, ...]
 
 
 class _CorrectionEntry(_Strict):
@@ -64,6 +90,7 @@ class _CorrectionEntry(_Strict):
 class _RegistryFile(_Strict):
     documents: tuple[Document, ...]
     conflicts: tuple[Conflict, ...] = ()
+    replacements: tuple[Replacement, ...] = ()
     corrections: tuple[_CorrectionEntry, ...] = ()
 
 
@@ -73,10 +100,14 @@ class Registry:
         documents: tuple[Document, ...],
         conflicts: tuple[Conflict, ...],
         corrections: tuple[Correction, ...],
+        replacements: tuple[Replacement, ...] = (),
+        topics: tuple[Topic, ...] = (),
     ) -> None:
         self.documents = {doc.file: doc for doc in documents}
         self.conflicts = conflicts
         self.corrections = corrections
+        self.replacements = replacements
+        self.topics = topics
 
     def corrections_for(self, file: str) -> list[Correction]:
         return [fix for fix in self.corrections if fix.document == file]
@@ -104,7 +135,60 @@ class Registry:
             _page_text(pages, conflict.document, conflict.page)
 
 
-def load_registry(path: Path) -> Registry:
+def is_main(pointer: str) -> bool:
+    return pointer.partition("|")[0].endswith(f" {MAIN} ")
+
+
+class ClauseFinder:
+    """Turns a pointer ("11 p42 | words on that page") into the clause it names.
+
+    A pointer may carry the mark of a main rule, "11 p42 main | words".
+    """
+
+    def __init__(self, chunks: list[Chunk]) -> None:
+        self._pages: dict[tuple[str, int], list[tuple[str, str]]] = {}
+        self._files: dict[str, str] = {}
+        for chunk in chunks:
+            text = f" {' '.join(words(chunk.text))} "
+            self._pages.setdefault((chunk.document, chunk.page), []).append(
+                (chunk.chunk_id, text)
+            )
+            self._files[chunk.document.split("_")[0]] = chunk.document
+
+    def at(self, pointer: str) -> str:
+        where, _, quoted = pointer.partition("|")
+        try:
+            number, page = where.removesuffix(f" {MAIN} ").split()
+            return self.find(self._files[number], int(page.removeprefix("p")), quoted)
+        except (ValueError, KeyError) as error:
+            raise IngestError(f"cannot read rule pointer {pointer!r}") from error
+
+    def find(self, document: str, page: int, quoted: str) -> str:
+        wanted = " ".join(words(quoted))
+        hits = [
+            chunk_id
+            for chunk_id, text in self._pages.get((document, page), [])
+            if wanted in text
+        ]
+        if len(hits) != 1:
+            raise IngestError(
+                f"{document} p{page}: {len(hits)} clauses hold {quoted.strip()!r}, need 1"
+            )
+        return hits[0]
+
+
+def load_topics(path: Path) -> tuple[Topic, ...]:
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        topics = _TopicsFile.model_validate(raw).topics
+    except (OSError, yaml.YAMLError, ValidationError) as error:
+        raise IngestError(f"cannot read topics {path}: {error}") from error
+    if len({topic.id for topic in topics}) != len(topics):
+        raise IngestError(f"{path} repeats a topic id")
+    return topics
+
+
+def load_registry(path: Path, topics_path: Path | None = None) -> Registry:
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
         parsed = _RegistryFile.model_validate(raw)
@@ -114,7 +198,13 @@ def load_registry(path: Path) -> Registry:
     corrections = tuple(
         Correction(**entry.model_dump()) for entry in parsed.corrections
     )
-    return Registry(parsed.documents, parsed.conflicts, corrections)
+    return Registry(
+        parsed.documents,
+        parsed.conflicts,
+        corrections,
+        parsed.replacements,
+        load_topics(topics_path) if topics_path else (),
+    )
 
 
 def _check_links(parsed: _RegistryFile) -> None:
@@ -142,7 +232,7 @@ def _check_links(parsed: _RegistryFile) -> None:
             raise IngestError(
                 f"{doc.file}: status {doc.status} but its links say {expected}"
             )
-    for item in (*parsed.conflicts, *parsed.corrections):
+    for item in (*parsed.conflicts, *parsed.corrections, *parsed.replacements):
         if item.document not in by_file:
             raise IngestError(f"unknown document {item.document!r}")
 

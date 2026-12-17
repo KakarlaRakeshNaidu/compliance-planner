@@ -1,8 +1,10 @@
 """The four measures the assignment asks for, and the code half of each check.
 
 accuracy: share of expected key points the judge finds in an item of the
-    right section, counted only if that item also cites one of the expected
-    documents (open questions carry no citations, so they are exempt).
+    right section, counted only if that item cites an expected document or
+    another document in force whose quote supports it (open questions carry no
+    citations, so they are exempt). The stricter share, expected documents
+    only, is reported next to it.
 hallucination rate: share of plan and not_allowed items with no citation,
     with no quote found on its cited page, or whose quotes the judge says do
     not support the item.
@@ -14,7 +16,7 @@ latency: p50 is the typical answer time, p95 the time 95 of 100 answers beat.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -55,7 +57,8 @@ def answer_items(answer: Answer, verifier: Verifier) -> list[Item]:
         Item(
             f"P{n}",
             "plan",
-            f"{s.step} Why: {s.why}",
+            # Not `why`: code writes it from the document registry.
+            s.step,
             on_page(s.citations),
             bool(s.citations),
         )
@@ -103,22 +106,49 @@ class PointResult:
     covered: bool
     covered_by: tuple[str, ...]
     note: str = ""
+    # Covered by an item citing one of the documents the key point lists.
+    expected_document: bool = False
 
 
 def point_result(
-    point: KeyPoint, items: Sequence[Item], covered_by: Sequence[str], note: str = ""
+    point: KeyPoint,
+    items: Sequence[Item],
+    covered_by: Sequence[str],
+    note: str = "",
+    *,
+    claims: Mapping[str, ClaimStatus] | None = None,
+    current: frozenset[str] = frozenset(),
 ) -> PointResult:
-    """The judge says which items carry the point; code checks section and document."""
+    """The judge says which items carry the point; code checks section and source.
+
+    Circulars repeat each other, so the expected documents cannot list every
+    page that states a rule. An item counts if it cites one of them, or any
+    document in force whose quote the judge found to support it.
+    """
     by_id = {item.id: item for item in items}
-    named = [by_id[i] for i in covered_by if i in by_id]
-    covered = any(
-        item.section == point.section
-        and (
-            point.section == "open_questions" or bool(item.documents & point.documents)
-        )
+    named = [
+        item
+        for i in covered_by
+        if (item := by_id.get(i)) is not None and item.section == point.section
+    ]
+    expected = [
+        item
         for item in named
+        if point.section == "open_questions" or item.documents & point.documents
+    ]
+    elsewhere = [
+        item
+        for item in named
+        if (claims or {}).get(item.id) == "supported" and item.documents & current
+    ]
+    return PointResult(
+        point.section,
+        point.point,
+        bool(expected or elsewhere),
+        tuple(covered_by),
+        note,
+        expected_document=bool(expected),
     )
-    return PointResult(point.section, point.point, covered, tuple(covered_by), note)
 
 
 @dataclass(frozen=True)
@@ -141,6 +171,8 @@ class AnswerRecord:
 @dataclass(frozen=True)
 class Summary:
     accuracy: float
+    # The same share counting only items that cite an expected document.
+    strict_accuracy: float
     hallucination_rate: float
     cost_per_answer_usd: float
     p50_latency_ms: int
@@ -158,6 +190,7 @@ def summarize(records: Sequence[AnswerRecord]) -> Summary:
     latencies = [r.latency_ms for r in records]
     return Summary(
         accuracy=_share(sum(p.covered for p in points), len(points)),
+        strict_accuracy=_share(sum(p.expected_document for p in points), len(points)),
         hallucination_rate=_share(sum(c != "supported" for c in claims), len(claims)),
         cost_per_answer_usd=_share(sum(r.cost_usd for r in records), len(records)),
         p50_latency_ms=percentile(latencies, 50),

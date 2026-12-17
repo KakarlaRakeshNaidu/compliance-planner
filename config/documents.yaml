@@ -7,8 +7,8 @@
 # sits on the later document with the page and words that make the change;
 # ingest stops if the words are not on that page.
 #
-# conflicts: pages whose wording contradicts itself or another source. Answers
-# that rely on them are flagged.
+# conflicts: clauses whose wording contradicts another clause in force. The
+# draft is told to raise them as open questions.
 #
 # corrections: lines a page prints but its text layer lacks (they are pasted in
 # as pictures). Each was read by hand from the rendered page. The text is put
@@ -166,13 +166,59 @@ documents:
       No cover circular or exact date; June 2026 is the file label only. Struck
       text is dropped at ingest. It replaces no other supplied file.
 
+# replacements: single clauses a later document rewrote while the rest of their
+# document stays in force. Search and the draft then get the new clause.
+replacements:
+  - document: 06_NSE_2025-07-22_Annexure-2_Empanelment-Criteria.docx
+    page: 1
+    words: "Criteria related to ISO certification (New) - 27001:2022, CMM"
+    by: "08 p3 | the empanelment will be a provisional empanelment"
+  - document: 06_NSE_2025-07-22_Annexure-2_Empanelment-Criteria.docx
+    page: 1
+    words: "Declaration of any cyber / adverse technical incident for the previous 3 years, VAPT"
+    by: "08 p3 | Declaration of any cyber / adverse technical incident for the previous 3 years"
+  - document: 01_SEBI_2025-02-04_Retail-Algo-Framework.pdf
+    page: 6
+    words: "The provisions of this circular shall be applicable with effect from August 01"
+    by: "02 p2 | W.e.f. April 01, 2026, algo framework specified"
+  - document: 04_NSE_2025-07-22_Retail-Algo-Covering-Circular.pdf
+    page: 1
+    words: "the implementation date of the above framework is 1st"
+    by: "02 p2 | W.e.f. April 01, 2026, algo framework specified"
+  - document: 05_NSE_2025-07-22_Annexure-I_Operational-Modalities.pdf
+    page: 3
+    words: "Client Direct API (Facility provided by TM to Clients to send order"
+    by: "08 p1 | 1st level category (Front end) – To be read as"
+  - document: 11_NSE_2026-04-30_Trading-Software-Circular.pdf
+    page: 41
+    words: "The need for static IP is mandatory for API access for client generated algos"
+    by: "12 p1 | The Static IP is intended only for"
+  - document: 11_NSE_2026-04-30_Trading-Software-Circular.pdf
+    page: 41
+    words: "In case of client generated algos, the static IP shall be that of the client"
+    by: "12 p2 | must not, under any circumstances, provide Static IP"
+
 conflicts:
   - document: 11_NSE_2026-04-30_Trading-Software-Circular.pdf
     page: 42
+    words: "such orders tagged as algos by the client would require registration"
     note: >-
-      Point 3 says orders tagged as algos by the client "would require
-      registration", while point 2 exempts clients below the threshold and 03 p3
-      says they would not. Check 03 p3 and 01 p2 before relying on this page.
+      This 2026 sentence says algo orders below the threshold "would require"
+      registration; 03 p3 says they "wouldn't", and the 2026 circular itself
+      exempts clients below 10 orders per second on the same page.
+  - document: 15_SEBI_2026-02-06_RA-Master-Circular.pdf
+    page: 60
+    words: "Such advance shall not exceed the period stipulated by SEBI; presently it is one quarter"
+    note: >-
+      Page 60 limits advance fees to one quarter; page 14 of the same circular
+      allows up to one year.
+  - document: 03_NSE_2025-05-05_Implementation-Standards.pdf
+    page: 4
+    words: "shall also include retail investors who get the Algos developed"
+    note: >-
+      The May 2025 standards count clients whose algos are built by third
+      parties as tech-savvy; the November 2026 circular (12 p1, p2) limits
+      the term to clients who develop their own algos using programming knowledge.
 
 corrections:
   - document: 03_NSE_2025-05-05_Implementation-Standards.pdf

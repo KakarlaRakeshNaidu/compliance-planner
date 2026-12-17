@@ -13,6 +13,8 @@ import httpx
 
 # How much of a provider's error text to keep. Enough to see why, never a dump.
 MESSAGE_LIMIT = 200
+# A step is never asked to answer in less; it could only be cut off.
+MIN_OUTPUT_TOKENS = 1200
 # Account ids some providers put in error text; reports and logs never need them.
 _ACCOUNT_ID = re.compile(r"\b(org|user|proj|project)_[A-Za-z0-9]+")
 
@@ -87,6 +89,10 @@ class ProviderError(Exception):
 
 class Unauthorized(ProviderError):
     """Bad or missing key: retrying cannot help, another model might."""
+
+
+class Refused(ProviderError):
+    """The provider did not accept the request itself (HTTP 400 or 422)."""
 
 
 class RateLimited(ProviderError):
@@ -175,7 +181,22 @@ def _status_error(response: httpx.Response, secret: str) -> ProviderError:
         return RateLimited(message, retry_after_s=retry_after, daily=_is_daily(detail))
     if status >= 500:
         return ServerBusy(message, retry_after_s=retry_after)
+    if status in (400, 422):
+        return Refused(message)
     return ProviderError(message)
+
+
+def smaller_output_cap(error: Refused, asked: int) -> int | None:
+    """The output limit a refusal names, e.g. "max_tokens: 8000 > 4096".
+
+    A model entry need not say how much its model can write, so the provider's
+    own message is what tells us.
+    """
+    if not re.search(r"max_(completion_|output_)?tokens", str(error)):
+        return None
+    text = re.sub(r"(?<=\d),(?=\d)", "", str(error).split(":", 1)[1])
+    named = [int(n) for n in re.findall(r"\d+", text)]
+    return max((n for n in named if MIN_OUTPUT_TOKENS <= n < asked), default=None)
 
 
 def _error_text(response: httpx.Response) -> str:

@@ -88,16 +88,35 @@ class Ledger:
     def open_request(self, cap_usd: float) -> RequestBudget:
         return RequestBudget(cap_nano=to_nano(cap_usd))
 
+    def affordable_output(
+        self, budget: RequestBudget, input_usd: float, usd_per_token: float
+    ) -> int | None:
+        """Output tokens this request can still pay for, None if output is free."""
+        if usd_per_token <= 0:
+            return None
+        left = min(
+            budget.cap_nano - budget.spent_nano - budget.reserved_nano,
+            self.total_nano - self.spent_nano - self.reserved_nano,
+        )
+        return max(int((left / NANO - input_usd) / usd_per_token), 0)
+
+    def check(self, budget: RequestBudget, amount_usd: float) -> None:
+        """Raise BudgetExceeded if a call of this cost could not be made now."""
+        self._refuse_over(budget, to_nano(amount_usd))
+
+    def _refuse_over(self, budget: RequestBudget, amount: int) -> None:
+        if budget.spent_nano + budget.reserved_nano + amount > budget.cap_nano:
+            raise BudgetExceeded(
+                "this request's cost cap would be crossed", scope="request"
+            )
+        if self.spent_nano + self.reserved_nano + amount > self.total_nano:
+            raise BudgetExceeded("the total budget would be crossed", scope="total")
+
     def reserve(self, budget: RequestBudget, amount_usd: float) -> Reservation:
         """Hold the most a call could cost, or refuse before it is made."""
         amount = to_nano(amount_usd)
         with self._lock:
-            if budget.spent_nano + budget.reserved_nano + amount > budget.cap_nano:
-                raise BudgetExceeded(
-                    "this request's cost cap would be crossed", scope="request"
-                )
-            if self.spent_nano + self.reserved_nano + amount > self.total_nano:
-                raise BudgetExceeded("the total budget would be crossed", scope="total")
+            self._refuse_over(budget, amount)
             budget.reserved_nano += amount
             budget.attempts += 1
             self.reserved_nano += amount

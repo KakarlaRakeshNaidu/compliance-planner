@@ -4,12 +4,17 @@
 # 2026-12-11. Free tiers bill nothing, so these prices are what the ledger,
 # the caps and the optimizer all use to compare models and report cost.
 #
-# limits are the provider's published free-tier limits. requests_per_day,
-# tokens_per_day, output_tokens_per_minute and quota_group are optional. Give models the same
-# quota_group only when their provider counts one shared allowance; this
-# provider counts each model separately, so these entries leave it out.
+# limits are the provider's published free-tier limits, checked 2026-12-17.
+# The daily ones, output_tokens_per_minute and quota_group are optional. Give
+# models the same quota_group only when their provider counts one shared
+# allowance; this provider counts each model separately.
 #
-# params are extra request fields sent as-is, here a lower reasoning effort.
+# max_output_tokens is optional: the most to ask for in one call. A call holds
+# its whole cap against tokens_per_minute until it ends, and 8,000 a minute has
+# no room for the default.
+#
+# params are extra request fields sent as-is. Nothing optional, such as a
+# temperature, is sent unless it is listed here.
 
 models:
   - id: small-fast
@@ -19,13 +24,14 @@ models:
     model: openai/gpt-oss-20b
     provider: groq
     # Low reasoning effort cut output tokens by about two thirds in a probe.
-    params: {reasoning_effort: low}
+    params: {reasoning_effort: low, temperature: 0}
+    max_output_tokens: 2000
     free_tier: true
     price_per_million_tokens: {input: 0.17, output: 0.36}
     limits:
-      requests_per_minute: 30
+      requests_per_minute: 10
       tokens_per_minute: 8000
-      requests_per_day: 1000
+      requests_per_day: 100
       tokens_per_day: 200000
 
   - id: medium
@@ -34,13 +40,14 @@ models:
     api_key_env: GROQ_API_KEY
     model: openai/gpt-oss-120b
     provider: groq
-    params: {reasoning_effort: low}
+    params: {reasoning_effort: low, temperature: 0}
+    max_output_tokens: 2000
     free_tier: true
     price_per_million_tokens: {input: 0.33, output: 0.71}
     limits:
-      requests_per_minute: 30
+      requests_per_minute: 10
       tokens_per_minute: 8000
-      requests_per_day: 1000
+      requests_per_day: 100
       tokens_per_day: 200000
 
   - id: large
@@ -49,14 +56,12 @@ models:
     api_key_env: GROQ_API_KEY
     model: qwen/qwen3.8-27b
     provider: groq
-    params: {reasoning_effort: none}
+    params: {reasoning_effort: none, temperature: 0}
+    max_output_tokens: 2000
     free_tier: true
     price_per_million_tokens: {input: 0.80, output: 4.00}
     limits:
-      requests_per_minute: 30
+      requests_per_minute: 10
       tokens_per_minute: 8000
-      requests_per_day: 1000
+      requests_per_day: 100
       tokens_per_day: 200000
-      # Enforced on 2026-12-12: a call asking for more output is refused.
-      # A full draft does not fit, so this model can analyze and judge only.
-      output_tokens_per_minute: 1000

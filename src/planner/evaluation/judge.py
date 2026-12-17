@@ -21,16 +21,23 @@ from planner.core.steps import (
     parse_json,
 )
 from planner.evaluation.gold import KeyPoint
-from planner.evaluation.measures import Item, Scored, code_status, point_result
+from planner.evaluation.measures import (
+    ClaimStatus,
+    Item,
+    Scored,
+    code_status,
+    point_result,
+)
 from planner.llm.base import StepPrompt
 from planner.llm.ledger import RequestBudget
 from planner.llm.router import Router
+from planner.verify.citations import Verifier
 
 JUDGE_STEP = "judge"
-# About 30 short verdicts with notes. The longest reply in the first full
-# evaluation was 458 tokens; 800 leaves room and fits a 1,000 output
-# tokens-per-minute limit.
-JUDGE_MAX_OUTPUT = 800
+# The cap leaves room for a judge that thinks first; the reply itself is about
+# 30 short verdicts.
+JUDGE_MAX_OUTPUT = 4000
+JUDGE_REPLY_TOKENS = 800
 
 
 class JudgeFailed(Exception):
@@ -108,7 +115,14 @@ def parse_judgement(
 
 
 class Judge:
-    def __init__(self, router: Router, template: Template) -> None:
+    def __init__(
+        self,
+        router: Router,
+        template: Template,
+        current: frozenset[str] = frozenset(),
+    ) -> None:
+        # Documents in force: any of them may prove a point.
+        self.current = current
         self.router = router
         self.template = template
         # What every judge reply cost, replays included; kept out of cost per answer.
@@ -119,8 +133,8 @@ class Judge:
         self.output_tokens = 0
 
     @classmethod
-    def load(cls, router: Router, prompts_path: Path) -> Judge:
-        return cls(router, load_template(prompts_path / "judge.md"))
+    def load(cls, router: Router, prompts_path: Path, verifier: Verifier) -> Judge:
+        return cls(router, load_template(prompts_path / "judge.md"), verifier.in_force)
 
     async def score(
         self,
@@ -143,17 +157,22 @@ class Judge:
             # Nothing to read: every point is missed and there are no claims.
             judgement = Judgement({i: [] for i in point_ids}, {}, {})
 
-        results = [
-            point_result(
-                point, items, judgement.covered_by[pid], judgement.notes.get(pid, "")
-            )
-            for pid, point in zip(point_ids, points, strict=True)
-        ]
-        statuses = {
+        statuses: dict[str, ClaimStatus] = {
             item_id: status
             or ("supported" if judgement.supported[item_id] else "unsupported")
             for item_id, status in claims.items()
         }
+        results = [
+            point_result(
+                point,
+                items,
+                judgement.covered_by[pid],
+                judgement.notes.get(pid, ""),
+                claims=statuses,
+                current=self.current,
+            )
+            for pid, point in zip(point_ids, points, strict=True)
+        ]
         return Scored(points=results, claims=statuses)
 
     async def _ask(

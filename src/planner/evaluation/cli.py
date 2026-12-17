@@ -124,7 +124,7 @@ async def evaluate(
         )
         evaluator = Evaluator(
             planner,
-            Judge.load(router, settings.prompts_path),
+            Judge.load(router, settings.prompts_path, verifier),
             verifier,
             ledger,
             request_cap_usd=settings.per_request_max_usd,

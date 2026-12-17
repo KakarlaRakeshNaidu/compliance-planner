@@ -55,7 +55,14 @@ def corpus(tmp_path: Path) -> tuple[Path, Path, Path]:
                         ],
                     ),
                 ],
-                "conflicts": [{"document": NEW, "page": 1, "note": "unclear"}],
+                "conflicts": [
+                    {
+                        "document": NEW,
+                        "page": 1,
+                        "words": "Static IP is required",
+                        "note": "unclear",
+                    }
+                ],
             }
         ),
         encoding="utf-8",
@@ -82,8 +89,8 @@ def test_builds_pages_chunks_search_and_vectors(
         assert db.execute("SELECT source, kind, target FROM links").fetchall() == [
             (NEW, "supersedes", OLD)
         ]
-        assert db.execute("SELECT document, page FROM conflicts").fetchall() == [
-            (NEW, 1)
+        assert db.execute("SELECT chunk_id, note FROM conflicts").fetchall() == [
+            (f"{NEW}#p1c1", "unclear")
         ]
         hits = db.execute(
             "SELECT c.chunk_id FROM chunks_fts JOIN chunks c ON c.id = chunks_fts.rowid"
@@ -200,6 +207,9 @@ def test_command_builds_from_environment_paths(
     monkeypatch.chdir(raw.parent)
     monkeypatch.setenv("RAW_PATH", str(raw))
     monkeypatch.setenv("DOCUMENTS_PATH", str(registry))
+    topics = raw.parent / "topics.yaml"
+    topics.write_text("topics: []", encoding="utf-8")
+    monkeypatch.setenv("TOPICS_PATH", str(topics))
     monkeypatch.setenv("INDEX_PATH", str(index))
     assert main(["--no-embeddings"]) == 0
     assert "built: 3 pages, 3 chunks, embeddings: none" in capsys.readouterr().out

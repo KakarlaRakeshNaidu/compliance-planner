@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable
 
 from planner.core.config import ModelEntry, Routing
 from planner.llm.base import (
+    MIN_OUTPUT_TOKENS,
     CallRequest,
     CallResult,
     Provider,
@@ -23,17 +24,20 @@ from planner.llm.base import (
     StepResult,
 )
 from planner.llm.cache import CallCache, cache_key
-from planner.llm.ledger import NANO, Ledger, RequestBudget
-from planner.llm.limiter import Limiter
+from planner.llm.ledger import NANO, BudgetExceeded, Ledger, RequestBudget
+from planner.llm.limiter import Grant, Limiter, Option
 
-# A wait this long means the quota is gone for a while: stop retrying, fall back.
-LONG_WAIT_S = 120.0
 # A call is not started with less time than this left. It would rarely finish,
 # and a call cut off by the deadline is still charged, since the provider may
 # have done the work.
 MIN_CALL_S = 5.0
 # How long to rest a model whose daily quota ran out when the provider gives no time.
 DAILY_COOLDOWN_S = 3600.0
+# The same for a per-minute limit.
+BUSY_COOLDOWN_S = 5.0
+# How long other requests leave a model alone after it hung or was down, unless
+# they have no other.
+REST_S = 30.0
 # Characters per token used for estimates. Lower than the usual four, so the
 # estimate tends to be high and holds tend to cover the real cost.
 CHARS_PER_TOKEN = 3
@@ -85,9 +89,8 @@ class Router:
         rng: Callable[[], float] = random.random,
         max_retries: int = 2,
         base_delay_s: float = 1.0,
-        call_timeout_s: float = 30.0,
+        call_timeout_s: float = 90.0,
         cache: CallCache | None = None,
-        prefer_idle: bool = False,
     ) -> None:
         self.routing = routing
         self.providers = providers
@@ -101,178 +104,199 @@ class Router:
         self.call_timeout_s = call_timeout_s
         # Only evaluation and the optimizer pass a cache; the live service never does.
         self.cache = cache
-        # Only the live service sets this. Evaluation and the optimizer measure
-        # the configured model, so they wait for it instead.
-        self.prefer_idle = prefer_idle
+        # Models that hung or were down, and until when to leave them alone.
+        self._resting: dict[str, float] = {}
 
     async def call(
         self, step: str, prompt: StepPrompt, budget: RequestBudget, deadline: float
     ) -> StepResult:
         """Answer one step with the first model on its route that succeeds.
 
+        The route is gone through in order, skipping a model with no room while
+        another has some. Only when every model has failed once are those worth
+        a retry tried again, so one broken model never uses up the request's time.
+
         A request runs its steps one after another, so the change in its spent
         total during this call is exactly what this step cost.
         """
-        if self.clock() >= deadline:
-            raise DeadlineExceeded(f"no time left for step {step!r}")
-
         started = self.clock()
-        spent_before = budget.spent_nano
-        tried: list[str] = []
-        errors: list[ProviderError] = []
-        queued: list[float] = []
+        if started >= deadline:
+            raise DeadlineExceeded(f"no time left for step {step!r}")
         chain = self.routing.chain(step)
-        if self.prefer_idle:
-            chain = self._idle_first(chain, prompt)
         for entry in chain:
-            tried.append(entry.id)
-            key = cache_key(entry, prompt)
-            if self.cache is not None and (hit := self.cache.get(key)) is not None:
-                return hit
+            if self.cache is not None:
+                hit = self.cache.get(cache_key(entry, prompt))
+                if hit is not None:
+                    return hit
+
+        spent_before = budget.spent_nano
+        errors: list[ProviderError] = []
+        queued = 0.0
+        untried, retryable = list(chain), []
+        rounds = 0
+        while untried:
+            waiting_since = self.clock()
             try:
-                reply, input_tokens, output_tokens = await self._try_model(
-                    entry, prompt, budget, deadline, queued
-                )
+                option, grant = await self._admit(untried, prompt, budget, deadline)
             except ProviderError as exc:
                 errors.append(exc)
-                continue
-            result = StepResult(
-                text=reply.text,
-                model_id=entry.id,
-                provider_model=reply.model,
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
-                cost_usd=(budget.spent_nano - spent_before) / NANO,
-                latency_ms=round((self.clock() - started) * 1000),
-                queued_ms=round(sum(queued) * 1000),
-            )
-            if self.cache is not None:
-                self.cache.put(key, result)
-            return result
+                untried = []
+            else:
+                queued += self.clock() - waiting_since
+                entry = option.entry
+                try:
+                    result = await self._attempt(
+                        option,
+                        grant,
+                        prompt,
+                        budget,
+                        deadline,
+                        models_left=len(untried),
+                    )
+                except ProviderError as exc:
+                    errors.append(exc)
+                    untried.remove(entry)
+                    if self._worth_retrying(entry, exc):
+                        retryable.append(entry)
+                else:
+                    reply, input_tokens, output_tokens = result
+                    done = StepResult(
+                        text=reply.text,
+                        model_id=entry.id,
+                        provider_model=reply.model,
+                        input_tokens=input_tokens,
+                        output_tokens=output_tokens,
+                        cost_usd=(budget.spent_nano - spent_before) / NANO,
+                        latency_ms=round((self.clock() - started) * 1000),
+                        queued_ms=round(queued * 1000),
+                    )
+                    if self.cache is not None:
+                        self.cache.put(cache_key(entry, prompt), done)
+                    return done
+            if not untried and retryable and rounds < self.max_retries:
+                # Jitter stops requests that failed together from retrying together.
+                delay = self.base_delay_s * (2**rounds + self.rng())
+                if self.clock() + delay <= deadline - MIN_CALL_S:
+                    await self.sleep(delay)
+                    untried, retryable = retryable, []
+                    rounds += 1
 
-        if self.clock() >= deadline and any(e.timed_out for e in errors):
+        if self.clock() >= deadline - MIN_CALL_S and any(e.timed_out for e in errors):
             raise DeadlineExceeded(f"step {step!r} timed out")
-        raise AllModelsFailed(step, tried, errors)
+        raise AllModelsFailed(step, [entry.id for entry in chain], errors)
 
-    def _idle_first(
-        self, chain: list[ModelEntry], prompt: StepPrompt
-    ) -> list[ModelEntry]:
-        """Models that can start now, then the rest, each group in configured order.
-
-        A free tier gives each model a small allowance per minute, and one
-        request's steps can use up a model's minute. An idle fallback then
-        answers at once instead of the request waiting for that minute to pass.
-        """
-        tokens = estimate_tokens(prompt) + prompt.max_output_tokens
-        ready = {e.id for e in chain if self.limiter.wait_s(e, tokens) <= 0}
-        return [e for e in chain if e.id in ready] + [
-            e for e in chain if e.id not in ready
-        ]
-
-    async def _try_model(
+    async def _admit(
         self,
-        entry: ModelEntry,
+        entries: list[ModelEntry],
         prompt: StepPrompt,
         budget: RequestBudget,
         deadline: float,
-        queued: list[float],
-    ) -> tuple[CallResult, int, int]:
-        """Call one model, retrying what can be retried.
+    ) -> tuple[Option, Grant]:
+        """Wait for a place on one of the models this request can still pay for."""
+        now = self.clock()
+        awake = [e for e in entries if self._resting.get(e.id, 0.0) <= now]
+        options, refused = [], None
+        for entry in awake or entries:
+            option = self._option(entry, prompt, budget)
+            try:
+                self.ledger.check(budget, _hold_usd(option))
+            except BudgetExceeded as error:
+                refused = refused or error
+            else:
+                options.append(option)
+        if not options and refused is not None:
+            # Out of money, not out of quota: it should not wait in a queue.
+            raise refused
+        return await self.limiter.acquire(options, deadline - MIN_CALL_S)
 
-        Time spent waiting for the limiter is appended to `queued`.
-        """
+    def _option(
+        self, entry: ModelEntry, prompt: StepPrompt, budget: RequestBudget
+    ) -> Option:
+        """The call as this model would get it: the step's output cap, cut to
+        what the model's limits and the request's remaining budget allow."""
         estimate_in = estimate_tokens(prompt)
-        hold = entry.cost_usd(estimate_in, prompt.max_output_tokens)
-        attempt = 0
-        while True:
-            # Budget first: a request that cannot pay should not wait in a queue.
+        cap = entry.output_cap(prompt.max_output_tokens, estimate_in)
+        affordable = self.ledger.affordable_output(
+            budget, entry.cost_usd(estimate_in, 0), entry.cost_usd(0, 1)
+        )
+        if affordable is not None:
+            cap = min(cap, affordable)
+        # Below this the reply would only be cut off, so ask for it and let the
+        # limiter or the ledger refuse the call.
+        cap = max(cap, min(MIN_OUTPUT_TOKENS, prompt.max_output_tokens))
+        return Option(entry, estimate_in + cap, cap)
+
+    async def _attempt(
+        self,
+        option: Option,
+        grant: Grant,
+        prompt: StepPrompt,
+        budget: RequestBudget,
+        deadline: float,
+        *,
+        models_left: int,
+    ) -> tuple[CallResult, int, int]:
+        """Make one admitted call, paying what it cost and freeing what it did not use."""
+        entry, cap = option.entry, option.output_tokens
+        estimate_in = option.tokens - cap
+        hold = _hold_usd(option)
+        # What to charge if the call ends in a way nobody foresaw, such as the
+        # caller leaving: the provider may still do, and bill, the work.
+        cost, used_in, used_out = hold, estimate_in, 0
+        try:
             reservation = self.ledger.reserve(budget, hold)
-            waiting_since = self.clock()
-            try:
-                grant = await self.limiter.acquire(
-                    entry,
-                    estimate_in + prompt.max_output_tokens,
-                    deadline - MIN_CALL_S,
-                    output_tokens=prompt.max_output_tokens,
-                )
-            except BaseException:
-                self.ledger.settle(
-                    reservation, cost_usd=0, input_tokens=0, output_tokens=0
-                )
-                raise
-            finally:
-                queued.append(self.clock() - waiting_since)
-
-            request = CallRequest(
-                system=prompt.system,
-                user=prompt.user,
-                max_output_tokens=prompt.max_output_tokens,
-                timeout_s=min(self.call_timeout_s, deadline - self.clock()),
-            )
-            try:
-                reply = await self.providers[entry.id].complete(request)
-            except ProviderError as exc:
-                # Charge only what the provider may have billed.
-                billed = exc.may_have_run
-                self.ledger.settle(
-                    reservation,
-                    cost_usd=hold if billed else 0.0,
-                    input_tokens=estimate_in if billed else 0,
-                    output_tokens=0,
-                )
-                self.limiter.record(grant, estimate_in if billed else 0, 0)
-                delay = self._next_delay(entry, exc, attempt, deadline)
-                if delay is None:
-                    raise
-                await self.sleep(delay)
-                attempt += 1
-                continue
-            except asyncio.CancelledError:
-                # The caller gave up mid-call; the provider may still bill it.
-                self.ledger.settle(
-                    reservation,
-                    cost_usd=hold,
-                    input_tokens=estimate_in,
-                    output_tokens=0,
-                )
-                raise
-
+        except BudgetExceeded:
+            self.limiter.record(grant, 0, 0)
+            raise
+        remaining = deadline - self.clock()
+        request = CallRequest(
+            system=prompt.system,
+            user=prompt.user,
+            max_output_tokens=cap,
+            # A model that hangs must leave time for the next one, and for that
+            # one to wait its turn: with two models left, a third of the time.
+            timeout_s=min(
+                self.call_timeout_s,
+                remaining / (models_left + 1) if models_left > 1 else remaining,
+            ),
+        )
+        try:
+            reply = await self.providers[entry.id].complete(request)
             # Missing usage falls back to the estimate, which errs high.
-            input_tokens = (
+            used_in = (
                 reply.input_tokens if reply.input_tokens is not None else estimate_in
             )
-            output_tokens = (
-                reply.output_tokens
-                if reply.output_tokens is not None
-                else prompt.max_output_tokens
-            )
+            used_out = reply.output_tokens if reply.output_tokens is not None else cap
+            cost = entry.cost_usd(used_in, used_out)
+            return reply, used_in, used_out
+        except ProviderError as exc:
+            if not exc.may_have_run:
+                cost, used_in = 0.0, 0
+            raise
+        finally:
             self.ledger.settle(
                 reservation,
-                cost_usd=entry.cost_usd(input_tokens, output_tokens),
-                input_tokens=input_tokens,
-                output_tokens=output_tokens,
+                cost_usd=cost,
+                input_tokens=used_in,
+                output_tokens=used_out,
             )
-            self.limiter.record(grant, input_tokens + output_tokens, output_tokens)
-            return reply, input_tokens, output_tokens
+            self.limiter.record(grant, used_in + used_out, used_out)
 
-    def _next_delay(
-        self, entry: ModelEntry, exc: ProviderError, attempt: int, deadline: float
-    ) -> float | None:
-        """How long to wait before retrying this model, or None to move on."""
+    def _worth_retrying(self, entry: ModelEntry, exc: ProviderError) -> bool:
+        """Whether to try this model again later, noting how long it must rest."""
         if isinstance(exc, RateLimited):
             wait = exc.retry_after_s
-            if exc.daily or (wait is not None and wait >= LONG_WAIT_S):
-                self.limiter.cool_down(entry, wait or DAILY_COOLDOWN_S)
-                return None
-        if not exc.retryable or attempt >= self.max_retries:
-            return None
+            self.limiter.cool_down(
+                entry, wait or (DAILY_COOLDOWN_S if exc.daily else BUSY_COOLDOWN_S)
+            )
+            return not exc.daily
+        if exc.retryable:
+            self._resting[entry.id] = self.clock() + REST_S
+        return exc.retryable
 
-        retry_after = getattr(exc, "retry_after_s", None)
-        delay = (
-            retry_after if retry_after is not None else self.base_delay_s * 2**attempt
-        )
-        # Jitter stops many requests that failed together from retrying together.
-        delay += self.rng() * self.base_delay_s
-        if self.clock() + delay > deadline - MIN_CALL_S:
-            return None
-        return delay
+
+def _hold_usd(option: Option) -> float:
+    """The most the call can cost."""
+    return option.entry.cost_usd(
+        option.tokens - option.output_tokens, option.output_tokens
+    )

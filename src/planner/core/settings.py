@@ -12,21 +12,25 @@ LOG_LEVELS = frozenset({"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"})
 
 @dataclass(frozen=True)
 class Settings:
-    per_request_max_usd: float = 0.05
+    # Room for three calls at full length on a $3 / $15 model; a typical answer
+    # on the configured models costs well under a cent.
+    per_request_max_usd: float = 0.50
     total_budget_usd: float = 5.0
-    request_timeout_s: float = 60.0
-    # One provider call; shorter than the request so a hung call leaves time to fall back.
-    call_timeout_s: float = 30.0
+    request_timeout_s: float = 180.0
+    # The longest one provider call may take. A step with fallbacks gives each
+    # model less than this, so the next one still has time to answer.
+    call_timeout_s: float = 90.0
     log_level: str = "INFO"
     # Local runs listen on this machine only; the container sets HOST=0.0.0.0.
     host: str = "127.0.0.1"
     port: int = 8000
-    draft_context_tokens: int = 3500
+    draft_context_tokens: int = 4000
     models_path: Path = Path("config/models.yaml")
     selected_path: Path = Path("config/selected.yaml")
     prompts_path: Path = Path("prompts")
     raw_path: Path = Path("data/raw")
     documents_path: Path = Path("config/documents.yaml")
+    topics_path: Path = Path("config/topics.yaml")
     index_path: Path = Path("data/index/corpus.sqlite")
     state_path: Path = Path("data/state/spend.json")
     cache_path: Path = Path(".cache/calls.sqlite")
@@ -60,6 +64,7 @@ class Settings:
             prompts_path=_path(env, "PROMPTS_PATH", cls.prompts_path),
             raw_path=_path(env, "RAW_PATH", cls.raw_path),
             documents_path=_path(env, "DOCUMENTS_PATH", cls.documents_path),
+            topics_path=_path(env, "TOPICS_PATH", cls.topics_path),
             index_path=_path(env, "INDEX_PATH", cls.index_path),
             state_path=_path(env, "STATE_PATH", cls.state_path),
             cache_path=_path(env, "CACHE_PATH", cls.cache_path),

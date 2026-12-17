@@ -21,8 +21,9 @@ from fastapi import FastAPI, Request, Response
 
 from planner.api.errors import ApiError, error_response, install
 from planner.api.routes import router
-from planner.api.service import Service, build_service
+from planner.api.service import Service, WithoutModels, build_service
 from planner.core import logs
+from planner.core.config import NoUsableModel
 from planner.core.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -48,7 +49,11 @@ def create_app(service: Service | None = None) -> FastAPI:
         settings = Settings.from_env(env)
         logs.configure(settings.log_level)
         async with httpx.AsyncClient() as client:
-            app.state.service = build_service(settings, env, client)
+            try:
+                app.state.service = build_service(settings, env, client)
+            except NoUsableModel as error:
+                log.error(str(error))
+                app.state.service = WithoutModels(str(error))
             log.info("ready", extra={"fields": app.state.service.health()})
             yield
 

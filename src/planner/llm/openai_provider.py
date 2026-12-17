@@ -9,10 +9,15 @@ from planner.llm.base import (
     CallRequest,
     CallResult,
     ProviderError,
+    Refused,
     Truncated,
     post_json,
+    smaller_output_cap,
     usage_count,
 )
+
+
+OTHER_CAP_FIELD = "max_completion_tokens"
 
 
 class ChatCompletionsProvider:
@@ -25,7 +30,31 @@ class ChatCompletionsProvider:
         # Keep whatever path the provider documents, e.g. /v1beta/openai/.
         self.url = entry.base_url.rstrip("/") + "/chat/completions"
 
+        # Newer models take only max_completion_tokens and many other servers
+        # only max_tokens. Nothing in a model entry says which, so the first
+        # refusal does, and the adapter remembers.
+        self._cap_field = "max_tokens"
+        self._largest_output: int | None = None
+
     async def complete(self, request: CallRequest) -> CallResult:
+        # Nothing optional is sent unless the entry's params ask for it: several
+        # models refuse a temperature, for example.
+        cap = min(
+            request.max_output_tokens, self._largest_output or request.max_output_tokens
+        )
+        for _ in range(3):
+            try:
+                return await self._send(request, cap)
+            except Refused as error:
+                if self._cap_field == "max_tokens" and OTHER_CAP_FIELD in str(error):
+                    self._cap_field = OTHER_CAP_FIELD
+                elif (smaller := smaller_output_cap(error, cap)) is not None:
+                    self._largest_output = cap = smaller
+                else:
+                    raise
+        raise ProviderError("provider refused every form of the request")
+
+    async def _send(self, request: CallRequest, cap: int) -> CallResult:
         body = {
             **self.entry.params,
             "model": self.entry.model,
@@ -33,8 +62,7 @@ class ChatCompletionsProvider:
                 {"role": "system", "content": request.system},
                 {"role": "user", "content": request.user},
             ],
-            "temperature": 0,
-            "max_tokens": request.max_output_tokens,
+            self._cap_field: cap,
         }
         # Many compatible servers reject response_format, so it is opt-in per model.
         if self.entry.json_mode:
@@ -54,7 +82,7 @@ class ChatCompletionsProvider:
         if not isinstance(choice, dict):
             choice = {}
         if choice.get("finish_reason") == "length":
-            raise Truncated(request.max_output_tokens)
+            raise Truncated(cap)
         message = choice.get("message")
         text = message.get("content") if isinstance(message, dict) else None
         if not isinstance(text, str) or not text.strip():

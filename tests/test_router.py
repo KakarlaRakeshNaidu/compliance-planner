@@ -5,7 +5,10 @@ import asyncio
 import pytest
 
 from fakes import FakeClock, ScriptedProvider, model_entry, ok, routing
+from planner.core.config import Price
 from planner.llm.base import (
+    CallRequest,
+    CallResult,
     ProviderError,
     RateLimited,
     ServerBusy,
@@ -84,7 +87,7 @@ async def test_retry_after_is_honoured_and_a_rejected_attempt_costs_nothing() ->
     result = await router.call("draft", PROMPT, budget, far(clock))
 
     assert len(a.calls) == 2
-    assert clock.slept == [pytest.approx(3.0)]
+    assert clock() - 1000 == pytest.approx(3.0)
     assert budget.attempts == 2
     assert ledger.spent_usd == pytest.approx(result.cost_usd)
 
@@ -401,78 +404,107 @@ def test_estimate_is_on_the_safe_side() -> None:
     assert estimate_tokens(StepPrompt("", "x" * 300, 10)) >= 100
 
 
-def paced_router(
-    providers: dict[str, ScriptedProvider], clock: FakeClock, *, prefer_idle: bool
-) -> tuple[Router, Ledger]:
-    """Each model takes one PROMPT-sized call per minute."""
-    per_call = estimate_tokens(PROMPT) + PROMPT.max_output_tokens
-    entries = [
-        model_entry(name, provider="p", tokens_per_minute=per_call)
-        for name in providers
-    ]
-    ledger = Ledger(total_budget_usd=10.0)
-    router = Router(
-        routing(entries, {"draft": list(providers)}),
-        providers,
-        ledger,
-        Limiter(clock=clock, sleep=clock.sleep),
-        clock=clock,
-        sleep=clock.sleep,
-        rng=lambda: 0.0,
-        prefer_idle=prefer_idle,
-    )
-    return router, ledger
-
-
 @pytest.mark.anyio
 async def test_an_idle_fallback_answers_instead_of_waiting_for_a_busy_model() -> None:
     clock = FakeClock()
     a, b = ScriptedProvider([ok()]), ScriptedProvider([ok()])
-    router, ledger = paced_router({"a": a, "b": b}, clock, prefer_idle=True)
+    entries = [model_entry(name, requests_per_minute=1) for name in ("a", "b")]
+    ledger = Ledger(total_budget_usd=10.0)
+    router = Router(
+        routing(entries, {"draft": ["a", "b"]}),
+        {"a": a, "b": b},
+        ledger,
+        Limiter(clock=clock, sleep=clock.sleep),
+        clock=clock,
+        sleep=clock.sleep,
+    )
 
-    first = await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
-    second = await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
+    models = [
+        (
+            await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
+        ).model_id
+        for _ in range(3)
+    ]
 
-    assert (first.model_id, second.model_id) == ("a", "b")
-    assert clock.slept == []
+    # The third call finds both busy and waits for the first to have room.
+    assert models == ["a", "b", "a"]
+    assert clock() == pytest.approx(1060)
+
+
+class Hanging:
+    """Never answers; gives up only at the timeout it was given."""
+
+    def __init__(self, clock: FakeClock) -> None:
+        self.clock = clock
+        self.calls: list[CallRequest] = []
+
+    async def complete(self, request: CallRequest) -> CallResult:
+        self.calls.append(request)
+        await self.clock.sleep(request.timeout_s)
+        raise ProviderError(
+            "provider timed out", retryable=True, timed_out=True, may_have_run=True
+        )
 
 
 @pytest.mark.anyio
-async def test_without_prefer_idle_the_configured_model_is_waited_for() -> None:
+async def test_a_hanging_model_leaves_time_for_the_next_and_is_left_alone() -> None:
     clock = FakeClock()
-    a, b = ScriptedProvider([ok()]), ScriptedProvider([ok()])
-    router, ledger = paced_router({"a": a, "b": b}, clock, prefer_idle=False)
+    hanging = Hanging(clock)
+    b = ScriptedProvider([ok()], clock=clock, takes_s=10.0)
+    router, ledger, _ = make_router(
+        {"a": hanging, "b": b},  # type: ignore[dict-item]
+        {"analyze": ["a", "b"], "draft": ["a", "b"]},
+        clock,
+    )
+    started, deadline = clock(), clock() + 60
+    budget = ledger.open_request(cap_usd=1.0)
 
-    await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
-    second = await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
+    first = await router.call("analyze", PROMPT, budget, deadline)
+    second = await router.call("draft", PROMPT, budget, deadline)
 
-    assert second.model_id == "a"
-    assert len(b.calls) == 0
-    assert clock.slept and clock.slept[0] > 0
+    # One try on the model that hangs, for a third of the time; the next
+    # step does not go back to it.
+    assert (first.model_id, second.model_id) == ("b", "b")
+    assert len(hanging.calls) == 1 and hanging.calls[0].timeout_s <= 20
+    assert clock() - started <= 60
 
 
 @pytest.mark.anyio
-async def test_when_every_model_is_busy_the_configured_order_is_kept() -> None:
+async def test_the_output_cap_shrinks_to_what_the_request_can_pay() -> None:
+    clock = FakeClock()
+    a = ScriptedProvider([ok()])
+    router, ledger, _ = make_router({"a": a}, {"draft": ["a"]}, clock)
+    prompt = StepPrompt("", "x" * 300, max_output_tokens=8000)
+
+    # 100 input tokens at $1 and 8,000 output at $2 a million would cost $0.0161.
+    await router.call("draft", prompt, ledger.open_request(0.0081), far(clock))
+
+    assert a.calls[0].max_output_tokens == 4000
+
+
+@pytest.mark.anyio
+async def test_the_output_cap_follows_the_model_entry() -> None:
+    clock = FakeClock()
+    a = ScriptedProvider([ok()])
+    router, ledger, _ = make_router({"a": a}, {"draft": ["a"]}, clock)
+    router.routing.usable[0].max_output_tokens = 2000
+    prompt = StepPrompt("", "x" * 300, max_output_tokens=8000)
+
+    await router.call("draft", prompt, ledger.open_request(1.0), far(clock))
+
+    assert a.calls[0].max_output_tokens == 2000
+
+
+@pytest.mark.anyio
+async def test_a_cheaper_fallback_answers_when_the_first_model_costs_too_much() -> None:
     clock = FakeClock()
     a, b = ScriptedProvider([ok()]), ScriptedProvider([ok()])
-    router, ledger = paced_router({"a": a, "b": b}, clock, prefer_idle=True)
+    router, ledger, _ = make_router({"a": a, "b": b}, {"draft": ["a", "b"]}, clock)
+    router.routing.usable[0].price_per_million_tokens = Price(input=1000, output=1000)
 
-    for _ in range(2):
-        await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
-    third = await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
+    result = await router.call("draft", PROMPT, ledger.open_request(0.01), far(clock))
 
-    assert third.model_id == "a"
-    assert clock.slept
-
-
-def test_peeking_at_the_wait_takes_no_place_in_the_window() -> None:
-    clock = FakeClock()
-    entry = model_entry("a", tokens_per_minute=100)
-    limiter = Limiter(clock=clock, sleep=clock.sleep)
-
-    assert limiter.wait_s(entry, 100) == 0
-    assert limiter.wait_s(entry, 100) == 0
-    assert limiter.wait_s(entry, 101) == 60
+    assert result.model_id == "b" and a.calls == []
 
 
 @pytest.mark.anyio
@@ -494,8 +526,8 @@ async def test_time_waiting_for_the_minute_window_is_reported_apart() -> None:
     second = await router.call("draft", PROMPT, ledger.open_request(1.0), far(clock))
 
     assert (first.latency_ms, first.queued_ms) == (2000, 0)
-    # The second call waits for the first one's minute to pass, then runs 2 s.
-    assert (second.latency_ms, second.queued_ms) == (60_000, 58_000)
+    # The second call waits a minute from the end of the first, then runs 2 s.
+    assert (second.latency_ms, second.queued_ms) == (62_000, 60_000)
 
 
 @pytest.mark.anyio

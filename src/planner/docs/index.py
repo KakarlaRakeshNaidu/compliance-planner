@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from planner.docs.model import Chunk, Page
-from planner.docs.registry import Registry
+from planner.docs.registry import ClauseFinder, Registry, is_main
 
 SCHEMA = """
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -28,7 +28,12 @@ CREATE TABLE links (
     source TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL,
     page INTEGER NOT NULL, quote TEXT NOT NULL
 );
-CREATE TABLE conflicts (document TEXT NOT NULL, page INTEGER NOT NULL, note TEXT NOT NULL);
+CREATE TABLE conflicts (chunk_id TEXT NOT NULL, note TEXT NOT NULL);
+CREATE TABLE replacements (chunk_id TEXT PRIMARY KEY, by_chunk_id TEXT NOT NULL);
+CREATE TABLE topics (position INTEGER PRIMARY KEY, id TEXT NOT NULL, about TEXT NOT NULL);
+CREATE TABLE topic_rules (
+    topic TEXT NOT NULL, position INTEGER NOT NULL, chunk_id TEXT NOT NULL, main INTEGER NOT NULL
+);
 CREATE TABLE pages (
     document TEXT NOT NULL, number INTEGER NOT NULL, text TEXT NOT NULL,
     PRIMARY KEY (document, number)
@@ -52,6 +57,19 @@ def read_meta(path: Path) -> dict[str, str]:
             return dict(db.execute("SELECT key, value FROM meta").fetchall())
     except sqlite3.Error:
         return {}
+
+
+def stored_vectors(path: Path, embed_model: str) -> dict[str, np.ndarray]:
+    """Embedded text -> vector from an existing index built with the same model."""
+    if read_meta(path).get("embed_model") != embed_model:
+        return {}
+    with contextlib.closing(connect(path)) as db:
+        rows = db.execute("SELECT heading, text, embedding FROM chunks").fetchall()
+    return {
+        f"{heading}\n{text}" if heading else text: np.frombuffer(blob, np.float32)
+        for heading, text, blob in rows
+        if blob is not None
+    }
 
 
 def connect(path: Path) -> sqlite3.Connection:
@@ -117,10 +135,32 @@ def _fill(
             "INSERT INTO links VALUES (?, ?, ?, ?, ?)",
             [(doc.file, c.kind, c.target, c.page, c.quote) for c in doc.changes],
         )
+    clauses = ClauseFinder(chunks)
     db.executemany(
-        "INSERT INTO conflicts VALUES (?, ?, ?)",
-        [(c.document, c.page, c.note) for c in registry.conflicts],
+        "INSERT INTO conflicts VALUES (?, ?)",
+        [
+            (clauses.find(c.document, c.page, c.words), c.note)
+            for c in registry.conflicts
+        ],
     )
+    db.executemany(
+        "INSERT INTO replacements VALUES (?, ?)",
+        [
+            (clauses.find(r.document, r.page, r.words), clauses.at(r.by))
+            for r in registry.replacements
+        ],
+    )
+    for place, topic in enumerate(registry.topics):
+        db.execute(
+            "INSERT INTO topics VALUES (?, ?, ?)", (place, topic.id, topic.about)
+        )
+        db.executemany(
+            "INSERT INTO topic_rules VALUES (?, ?, ?, ?)",
+            [
+                (topic.id, n, clauses.at(rule), is_main(rule))
+                for n, rule in enumerate(topic.rules)
+            ],
+        )
     db.executemany(
         "INSERT INTO pages VALUES (?, ?, ?)",
         [(p.document, p.number, p.text) for p in pages],

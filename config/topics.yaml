@@ -1,0 +1,329 @@
+# The obligation register: for each topic, the clauses that decide it.
+#
+# The analyze step picks the topics a scenario touches, and these clauses then
+# reach the draft before anything found by search. A scenario rarely names every
+# rule that applies to it (nobody asks about the daily logout), so search alone
+# misses them.
+#
+# Each rule is "document number, page | words from that page". The words are only
+# a pointer: ingest finds the clause that holds them and stops if it is missing,
+# so a rule can never point at text that is not there. `about` is what the model
+# reads when it picks topics.
+#
+# "main" after the page marks a rule no plan on that topic may leave out: if the
+# draft does, the repair step is asked about it.
+#
+# Adding a rule or a topic is an edit to this file, then `ingest`. Where several
+# documents repeat a rule, the newest one is listed.
+
+topics:
+  - id: api_access
+    about: giving clients or vendors API access, API keys, shared keys, login, sessions
+    rules:
+      - 11 p46 | Trading Member shall not permit open APIs and allow access only through a unique vendor client
+      - 11 p47 | Trading Member to authenticate access to API through two factor authentication
+      - 11 p46 | Trading members shall be required to have OAuth
+      - 11 p41 | Multiple API keys can be given to the same client
+      - 11 p41 | algos are run only through one of the predefined API keys
+      - 11 p42 | All API sessions shall be compulsorily logged out every day
+      - 11 p18 | Trading Member desirous of providing API services to Investors shall be required to submit request
+      - 11 p46 | shall be provided to the client for availing the API /Algo Provider facility
+      - 11 p45 | shall be required to fulfil the Base Minimum Capital
+      - 11 p45 | All API orders shall be routed to the exchange trading system through the members
+
+  - id: static_ip
+    about: static IP addresses, who may have one, sharing or changing it
+    rules:
+      - 12 p1 | The Static IP is intended only for
+      - 12 p2 | must not, under any circumstances, provide Static IP
+      - 12 p2 | Any such case of misclassification or misuse
+      - 09 p2 | Algos developed by Algo Providers need to be hosted
+      - 11 p41 | clients must mandatorily provide the stockbroker with a static IP address
+      - 11 p41 | but not more than once a calendar week
+      - 11 p41 | Clients may reach out to the broker in extraordinary cases
+      - 11 p41 | A static IP can only be mapped to one client at a time
+      - 11 p41 | static IPs can be shared between clients provided such clients belong to one family
+      - 11 p41 | The client shall provide a written request
+      - 11 p47 | requirement of static IP is restricted only to
+      - 09 p3 | static IP of the Trading Member
+
+  - id: client_own_algo
+    about: a retail or tech-savvy client running, coding or registering their own algo
+    rules:
+      - 11 p40 | shall also be registered with the Exchange, through their broker, only if they cross
+      - 11 p42 | The Threshold Order Per Second (TOPS) is initially set at not exceeding 10 orders per second
+      - 12 p1 main | Tech Savvy client is required to host the Algo
+      - 12 p2 | shall take an undertaking from such clients
+      - 11 p41 | clients must mandatorily provide the stockbroker with a static IP address
+      - 11 p42 | they must register their algorithm with each Exchange
+      - 11 p43 | To register the algorithm, the client must provide the necessary details to the broker
+      - 11 p43 | If a client desires to make any changes to the algorithm
+      - 11 p45 | to send the value in the Algo ID field as
+      - 11 p40 | shall be permitted to be used by such retail investors for their family
+      - 12 p2 | we shall have no recourse to the Investor Grievance
+      - 11 p52 | The entire responsibility of the logic of the strategy and RMS
+      - 11 p44 | For Tech savvy client category, TM needs to disclose
+      - 05 p10 | Algo developed by client
+      - 12 p2 | Undertaking not obtained by Trading Member
+
+  - id: order_rate
+    about: orders per second, the 10 OPS threshold, registration below or above it, algo ID and tagging
+    rules:
+      - 11 p42 | The Threshold Order Per Second (TOPS) is initially set at not exceeding 10 orders per second
+      - 11 p42 | the client will not be required to register for algorithmic trading
+      - 03 p3 | such orders tagged as algos by the client
+      - 11 p42 | such orders tagged as algos by the client would require registration
+      - 05 p3 | all orders received via API from clients
+      - 11 p45 | For orders being sent beyond 10 OPS, members are required to register
+      - 11 p45 | to send the value in the Algo ID field as
+      - 11 p42 | the broker shall reject/ not accept/not process any orders exceeding the OPS limit
+      - 11 p43 | The broker may set its own threshold order per second limit at client level
+      - 11 p47 | All algo orders shall be tagged with a unique identifier provided by the Exchange
+
+  - id: hosting
+    about: where an algo or server must run, hosting, server location, routing of orders
+    rules:
+      - 11 p46 | All Retail Algorithms, including those provided by empanelled Algo providers should be hosted
+      - 11 p52 | all the strategies shall be run on the brokers servers
+      - 12 p1 | Tech Savvy client is required to host the Algo
+      - 09 p2 | Algos developed by Algo Providers need to be hosted
+      - 11 p45 | routing API /Algo Provider orders to the exchange trading system shall be located in India
+      - 11 p39 | The Algorithmic orders are routed through broker servers located in India
+      - 11 p45 | All API orders shall be routed to the exchange trading system through the members
+
+  - id: algo_provider_empanelment
+    about: a vendor, fintech, app or research analyst becoming an empanelled algo provider, steps, criteria, time taken
+    rules:
+      - 03 p4 | algorithm (Algo) providers must be empanelled with exchanges
+      - 03 p4 | The algo provider(s) must be registered with each exchange
+      - 11 p64 | The Algo Provider shall make an application to the Exchange for empanelment
+      - 11 p64 | 2 years of Securities Market experience for the Proprietor
+      - 11 p64 | Minimum Networth requirement is Rs. 1 Crore
+      - 08 p3 | the empanelment will be a provisional empanelment
+      - 08 p3 | Declaration of any cyber / adverse technical incident for the previous 3 years
+      - 09 p2 | required from any auditor and shall be provided by the Algo Provider
+      - 11 p64 | The proposed TAT for empanelment of Algo providers with the Exchange is T + 30
+      - 05 p5 | Algo Providers are required to apply separately for registration
+      - 12 p2 | The empanelment status of the Algo Provider shall be subject to review
+
+  - id: algo_provider_audit
+    about: an algo provider's auditor certificate, product registration papers, ISO, VAPT reports
+    rules:
+      - 08 p3 | The para stands deleted from the declaration is
+      - 05 p5 | Auditor certificate applicable for Algo Provider as per Annexure 4
+      - 08 p3 | the empanelment will be a provisional empanelment
+      - 08 p3 | Declaration of any cyber / adverse technical incident for the previous 3 years
+      - 11 p65 | In case of Whitebox, following documents to be submitted by Algo Provider
+
+  - id: broker_and_provider
+    about: a broker working with an algo provider, vendor or app, fee sharing, onboarding, ending the arrangement, complaints
+    rules:
+      - 11 p40 | brokers shall be the principal while any algo provider
+      - 03 p4 | algorithm (Algo) providers must be empanelled with exchanges
+      - 11 p47 | Trading Member to deal with only empanelled algo providers
+      - 11 p47 main | Before onboarding an empanelled algo provider/vendor on its platform
+      - 11 p47 | The broker must immediately report instances of such violations
+      - 11 p47 | Algo providers and brokers may share the subscription charges
+      - 11 p47 | prominent and complete disclosures of all the charges shall be made
+      - 11 p47 | such arrangements do not result in any conflict of interest
+      - 11 p47 | must inform all relevant exchanges where the broker is a member
+      - 11 p47 | The broker must also notify the exchanges if the arrangement is terminated
+      - 11 p47 | Brokers shall be solely responsible for handling investor grievances
+      - 11 p46 | The broker shall be fully responsible and liable for all orders emanating
+
+  - id: algo_registration
+    about: registering algos with the exchange, who applies, algo IDs across brokers, turnaround time
+    rules:
+      - 11 p43 | members will need to register each algo with the Exchange
+      - 05 p9 | the Trading Member has to submit a registration application
+      - 03 p4 | The empanelled algo providers shall register all their algos with the exchange
+      - 03 p4 | Such unique algo IDs may be used across members once registered
+      - 11 p45 | If the Algo provider wants to get the same algo ID operationalized through another TM
+      - 11 p47 main | All algo orders shall be tagged with a unique identifier provided by the Exchange
+      - 11 p19 | TAT shall mean the maximum timeline within which Exchange officials
+      - 11 p19 | TAT is defined as T+10 working days
+
+  - id: broker_own_algo
+    about: a broker building algos in-house and offering them to clients
+    rules:
+      - 03 p4 | Each algorithm created by the broker will be registered with the exchange
+      - 11 p47 | only after obtaining requisite permission of the stock exchange for each algo
+      - 03 p4 | The broker can offer these algorithms to clients
+      - 03 p4 | If there are any changes to the logic of a broker-generated algorithm
+      - 05 p8 | Registration certificate as a Research Analyst in name of the Trading Member
+      - 11 p17 | Research Analyst registration certificate in name of the Trading Member
+      - 11 p46 | All Retail Algorithms, including those provided by empanelled Algo providers should be hosted
+      - 05 p15 | All registered retail algos are required to participate in mock
+
+  - id: black_box
+    about: strategies whose logic is hidden from users (black box), research analyst duties for them
+    rules:
+      - 01 p5 | Algos where the logic is not known to the user and is not replicable
+      - 11 p52 main | Register as a Research Analyst and maintain a detailed research report for each such algo
+      - 09 p2 | any RA wishing to deploy any Black Box Algo shall be required to become
+      - 09 p2 | Algo Provider hosting black box algos of multiple third
+      - 11 p52 main | all the strategies shall be run on the brokers servers
+      - 11 p16 main | No modification shall be allowed for registered Blackbox algos
+      - 11 p52 main | In case of any change in the logic governing the algo, register such algo as a fresh algo
+      - 03 p4 | Such unique algo IDs may be used across members once registered
+      - 05 p6 | Registration certificate as a Research Analyst in name of the Algo Provider
+      - 05 p6 | Undertaking that detailed report of trades generated by the Blackbox algo
+      - 05 p6 | Undertaking that they shall renew their RA certificate prior to expiry
+      - 15 p60 | RA cannot execute/carry out any trade
+      - 15 p12 | shall disclose to the client the extent of use of Artificial Intelligence
+
+  - id: algo_changes
+    about: changing, updating or retraining an algo, its logic or its API after registration
+    rules:
+      - 11 p19 | In case of any change in logic governing the algos
+      - 11 p16 | No modification shall be allowed for registered Blackbox algos
+      - 11 p52 | In case of any change in the logic governing the algo, register such algo as a fresh algo
+      - 11 p39 main | to be effected only on prior registration of Exchange
+      - 11 p47 | the broker shall seek approval from the Exchange for any modification
+      - 11 p43 | If a client desires to make any changes to the algorithm
+
+  - id: order_types_and_risk
+    about: market orders, IOC orders, commodity segment, risk checks and limits before orders are released
+    rules:
+      - 11 p40 | Algo orders with order type as Market Order are not permitted
+      - 11 p40 | Immediate Or Cancel (IOC) and Market orders shall not be allowed
+      - 11 p45 | do not permit clients to place orders for order types
+      - 11 p51 | trading limits/ exposure limits/ position limits are set for all API clients
+      - 11 p51 | all orders received from API are routed through electronic/automated risk management systems
+      - 11 p39 | automatic stoppage in the event of Algo execution leading to a loop
+      - 11 p48 | by not placing any algorithmic orders on the Exchange
+
+  - id: matching_orders
+    about: matching or crossing client orders internally before they reach the exchange
+    rules:
+      - 11 p45 | shall not be allowed to cross trades of their clients with each other
+      - 11 p45 | All orders must be offered to the market for matching
+      - 11 p39 | are offered to the market for matching and no cross trades are generated
+      - 11 p6 | match any of the orders entered by
+
+  - id: records_and_audit
+    about: records, logs, audit trail and system audits a broker must keep for API or algo orders
+    rules:
+      - 11 p45 | sound audit trail for all API /Algo Provider orders
+      - 11 p45 | The audit trail data should be available for at least 5 years
+      - 03 p5 | be able to provide identification of actual user and user-id
+      - 11 p46 | Trading members should maintain all activities/ alerts log
+      - 11 p46 | internally generated unique numbering for all such client order
+      - 11 p39 | The system maintains logs of all trading activities
+      - 11 p46 | A systems audit of the API /Algo Provider systems and software shall be periodically
+      - 11 p52 | shall subject their algorithmic trading system to a system audit every six months
+
+  - id: client_use_of_api
+    about: a client using its own API account to trade for friends, family or others
+    rules:
+      - 07 p1 | shall not be used for transactions on behalf of any other person
+      - 11 p40 | shall be permitted to be used by such retail investors for their family
+      - 11 p40 | would mean self, spouse
+      - 07 p1 | only persons authorized by it shall access and use
+      - 07 p1 | The client shall provide the names of authorized individual users
+
+  - id: app_placing_orders
+    about: an app, platform or vendor generating or placing orders for users, copy trading, automated signals
+    rules:
+      - 05 p1 | are orders generated using automated execution logic
+      - 01 p3 | While algo providers shall not be regulated by SEBI
+      - 03 p4 | algorithm (Algo) providers must be empanelled with exchanges
+      - 11 p40 | brokers shall be the principal while any algo provider
+      - 11 p46 | Trading Member shall not permit open APIs and allow access only through a unique vendor client
+      - 11 p47 | Before onboarding an empanelled algo provider/vendor on its platform
+      - 11 p46 | All Retail Algorithms, including those provided by empanelled Algo providers should be hosted
+      - 11 p47 | only after obtaining requisite permission of the stock exchange for each algo
+      - 05 p3 | all orders received via API from clients
+
+  - id: testing
+    about: mock trading sessions, simulation and testing of algos or software
+    rules:
+      - 05 p15 | All registered retail algos are required to participate in mock
+      - 11 p21 | Individual Tech savvy client is not required to participate
+      - 11 p21 | user-ids approved for Algorithmic trading (including Retail Algos)
+      - 11 p21 | It is mandatory for members to test new software
+
+  - id: timeline
+    about: start dates, glide path, milestones and deadlines of the retail algo framework
+    rules:
+      - 02 p1 | shall go live w.e.f. October 01, 2025
+      - 02 p2 | shall be barred from onboarding new retail clients
+      - 02 p2 | W.e.f. April 01, 2026, algo framework specified
+      - 02 p2 | at least one algo strategy shall be applied for registration with exchange
+      - 02 p2 | few algo strategies for retail algo with exchange shall be completed
+      - 02 p2 | Stock broker shall participate in at least one mock session
+
+  - id: current_circulars
+    about: which circular is current, replaced references, 2025 versus 2026 consolidated circular, status of the FAQ
+    rules:
+      - 11 p1 | This consolidated circular replaces earlier consolidated circular
+      - 11 p1 | This consolidated circular encapsulates regulations
+      - 11 p39 | to be effected only on prior registration of Exchange
+      - 11 p40 | Algo orders with order type as Market Order are not permitted
+      - 09 p1 | the Information in the circulars shall be construed as final and binding
+
+  - id: confidentiality
+    about: confidentiality of strategies, client data, use of market data
+    rules:
+      - 11 p52 | a detailed agreement with respect to confidentiality clauses
+      - 11 p52 | data of clients do not flow beyond their servers
+      - 11 p19 | shall not be permitted to or redistribute the data
+
+  - id: ra_registration
+    about: who must register as a research analyst, qualification, deposit
+    rules:
+      - 14 p7 | no person shall act as a research analyst or research entity
+      - 14 p5 | who, for consideration, is engaged in the business of providing research services
+      - 15 p7 | RA shall maintain the deposit in the form of
+      - 14 p10 | shall have, at all times, a NISM certification
+      - 14 p20 | shall maintain an arms-length relationship between its research activity
+
+  - id: ra_fees
+    about: fees a research analyst may charge, caps, advance fees, refunds
+    rules:
+      - 15 p13 | RAs shall charge a maximum of
+      - 15 p14 | such advance shall not exceed fees for a period of one year
+      - 15 p60 | Such advance shall not exceed the period stipulated by SEBI; presently it is one quarter
+      - 15 p13 | The fee limit does not include statutory charges
+      - 15 p14 | the client shall be refunded proportionate fees
+      - 15 p14 | These provisions shall not be applicable in case of non-individual clients
+
+  - id: ra_advertising
+    about: research analyst advertisements, past performance, promised returns
+    rules:
+      - 15 p35 | Any promise or guarantee of assured or risk free return
+      - 15 p60 | Any assured/guaranteed/fixed returns schemes
+      - 15 p36 | Reference to past performance or risk-return metrics
+      - 15 p36 | Prior approval for the advertisement/material shall be obtained
+      - 15 p34 | Name of the RA as registered with SEBI, registered office address
+      - 15 p34 | Standard warning in legible fonts
+      - 15 p37 | Copy of the advertisement shall be retained by RA for a period of five years
+
+  - id: ra_client_terms
+    about: what a research analyst must tell clients or agree first, use of AI, trading for clients
+    rules:
+      - 15 p16 | nor any fee is charged until consent is received from the client
+      - 15 p17 | shall also include the Most Important Terms and Conditions
+      - 15 p60 | RA cannot execute/carry out any trade
+      - 15 p12 | shall disclose to the client the extent of use of Artificial Intelligence
+      - 15 p12 | shall provide the disclosure of the extent of use of artificial intelligence tools
+      - 15 p12 | shall be solely responsible for the security, confidentiality, integrity
+      - 15 p12 | shall be corroborated by research report
+
+  - id: ra_records
+    about: records, call recordings, retention and audits for research analysts
+    rules:
+      - 14 p21 | the requirement to maintain call recordings of communications
+      - 14 p21 | All records shall be maintained either in physical or electronic form
+      - 14 p21 | shall conduct annual audit in respect of compliance
+      - 15 p18 | are required to maintain these records for a period of five years
+      - 15 p18 | where dispute has been raised, such records shall be kept
+
+  - id: internet_and_direct_access
+    about: internet or mobile trading, direct market access, smart order routing
+    rules:
+      - 11 p25 | SEBI registered brokers can introduce the service only after obtaining permission
+      - 11 p25 | must have a minimum net worth of Rs.50 lacs
+      - 11 p31 | DMA facility is being permitted to institutional clients
+      - 11 p35 | Stock broker interested to offer Smart Order Routing facility shall apply
+      - 11 p29 | Two-factor authentication for login session

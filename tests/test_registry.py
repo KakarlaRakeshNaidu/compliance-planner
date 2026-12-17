@@ -61,7 +61,9 @@ def test_loads_documents_links_and_corrections(tmp_path: Path) -> None:
                 document(OLD, "superseded"),
                 document(NEW, changes=[replaces_old()]),
             ],
-            "conflicts": [{"document": NEW, "page": 1, "note": "says both"}],
+            "conflicts": [
+                {"document": NEW, "page": 1, "words": "w", "note": "says both"}
+            ],
             "corrections": [{"document": OLD, "page": 1, "before": "x", "insert": "y"}],
         },
     )
@@ -143,7 +145,7 @@ def test_correction_or_conflict_for_an_unlisted_document_is_rejected(
 ) -> None:
     data = {
         "documents": [document(OLD)],
-        "conflicts": [{"document": "other.pdf", "page": 1, "note": "n"}],
+        "conflicts": [{"document": "other.pdf", "page": 1, "words": "w", "note": "n"}],
     }
     with pytest.raises(IngestError, match="unknown document"):
         load_registry(write(tmp_path, data))

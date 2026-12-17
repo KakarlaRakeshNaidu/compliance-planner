@@ -11,6 +11,7 @@ from planner.llm.base import (
     CallRequest,
     ProviderError,
     RateLimited,
+    Refused,
     ServerBusy,
     Truncated,
     Unauthorized,
@@ -80,7 +81,7 @@ async def test_chat_completions_call() -> None:
     assert seen["auth"] == "Bearer secret-key"
     body = seen["json"]
     assert body["model"] == "vendor-small"
-    assert body["temperature"] == 0
+    assert set(body) == {"model", "messages", "max_tokens"}
     assert body["max_tokens"] == 256
     assert body["messages"] == [
         {"role": "system", "content": "follow the documents"},
@@ -392,3 +393,80 @@ async def test_a_messages_reply_stopped_at_max_tokens_is_truncated() -> None:
             ModelEntry.model_validate(MESSAGES),
             lambda req: httpx.Response(200, json=body),
         )
+
+
+# --- models that refuse what others need ------------------------------------
+
+
+def refusing(bodies: list[dict[str, object]], refuse):  # type: ignore[no-untyped-def]
+    """A server that answers 400 with `refuse(body)`, or a good reply if None."""
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content)
+        bodies.append(body)
+        problem = refuse(body)
+        if problem is not None:
+            return httpx.Response(400, json={"error": {"message": problem}})
+        if req.url.path.endswith("/messages"):
+            text = [{"type": "text", "text": "a plan"}]
+            return httpx.Response(200, json={"content": text, "model": "m"})
+        return httpx.Response(200, json=chat_reply("a plan", {}))
+
+    return handler
+
+
+@pytest.mark.anyio
+async def test_a_model_that_wants_max_completion_tokens_gets_it() -> None:
+    bodies: list[dict[str, object]] = []
+
+    def refuse(body: dict[str, object]) -> str | None:
+        if "max_tokens" in body:
+            return (
+                "Unsupported parameter: 'max_tokens' is not supported with this "
+                "model. Use 'max_completion_tokens' instead."
+            )
+        return None
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(refusing(bodies, refuse))
+    ) as client:
+        provider = provider_for(entry(), "test-key", client)
+        assert (await provider.complete(request())).text == "a plan"
+        assert (await provider.complete(request())).text == "a plan"
+
+    # Learned once: the second call is right the first time.
+    assert ["max_tokens" in body for body in bodies] == [True, False, False]
+    assert bodies[-1]["max_completion_tokens"] == 256
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("api", ["openai", "anthropic"])
+async def test_a_smaller_output_limit_is_read_from_the_refusal(api: str) -> None:
+    bodies: list[dict[str, object]] = []
+
+    def refuse(body: dict[str, object]) -> str | None:
+        if body["max_tokens"] > 4096:  # type: ignore[operator]
+            return "max_tokens: 8000 > 4096, the maximum for this model"
+        return None
+
+    big = CallRequest("s", "u", max_output_tokens=8000, timeout_s=5)
+    model = entry().model_copy(update={"api": api})
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(refusing(bodies, refuse))
+    ) as client:
+        provider = provider_for(model, "test-key", client)
+        for _ in range(2):
+            assert (await provider.complete(big)).text == "a plan"
+
+    assert [body["max_tokens"] for body in bodies] == [8000, 4096, 4096]
+
+
+@pytest.mark.anyio
+async def test_any_other_refusal_is_reported_not_retried() -> None:
+    bodies: list[dict[str, object]] = []
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(refusing(bodies, lambda _: "unknown model"))
+    ) as client:
+        with pytest.raises(Refused, match="unknown model"):
+            await provider_for(entry(), "test-key", client).complete(request())
+    assert len(bodies) == 1

@@ -21,7 +21,8 @@ def test_key_changes_with_everything_that_changes_the_answer() -> None:
     assert cache_key(model_entry("a"), PROMPT) == key
     assert cache_key(base, StepPrompt("rules v2", "scenario", 50)) != key
     assert cache_key(base, StepPrompt("rules", "other", 50)) != key
-    assert cache_key(base, StepPrompt("rules", "scenario", 60)) != key
+    # Only finished replies are kept, and those do not depend on the cap.
+    assert cache_key(base, StepPrompt("rules", "scenario", 60)) == key
     assert cache_key(base.model_copy(update={"model": "other"}), PROMPT) != key
     assert cache_key(base.model_copy(update={"params": {"x": 1}}), PROMPT) != key
 

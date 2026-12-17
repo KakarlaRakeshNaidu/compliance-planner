@@ -9,8 +9,10 @@ from planner.llm.base import (
     CallRequest,
     CallResult,
     ProviderError,
+    Refused,
     Truncated,
     post_json,
+    smaller_output_cap,
     usage_count,
 )
 
@@ -30,15 +32,31 @@ class MessagesProvider:
             base += "/v1"
         self.url = base + "/messages"
 
+        # Set when the provider says this model cannot write as much as asked.
+        self._largest_output: int | None = None
+
     async def complete(self, request: CallRequest) -> CallResult:
+        asked = request.max_output_tokens
+        cap = min(asked, self._largest_output or asked)
+        try:
+            return await self._send(request, cap)
+        except Refused as error:
+            smaller = smaller_output_cap(error, cap)
+            if smaller is None:
+                raise
+            self._largest_output = smaller
+        return await self._send(request, smaller)
+
+    async def _send(self, request: CallRequest, cap: int) -> CallResult:
+        # Nothing optional is sent unless the entry's params ask for it: several
+        # models refuse a temperature, for example.
         body = {
             **self.entry.params,
             "model": self.entry.model,
             "system": request.system,
             "messages": [{"role": "user", "content": request.user}],
-            "temperature": 0,
             # Unlike Chat Completions, this API refuses a call without max_tokens.
-            "max_tokens": request.max_output_tokens,
+            "max_tokens": cap,
         }
 
         data = await post_json(
@@ -51,7 +69,7 @@ class MessagesProvider:
         )
 
         if data.get("stop_reason") == "max_tokens":
-            raise Truncated(request.max_output_tokens)
+            raise Truncated(cap)
         blocks = data.get("content")
         if not isinstance(blocks, list):
             blocks = []

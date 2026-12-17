@@ -63,3 +63,24 @@ def source_words(text: str) -> list[tuple[str, str]]:
 
 def words(text: str) -> list[str]:
     return [normal for _, normal in source_words(text)]
+
+
+# A near match may fix spelling, never meaning: "would" for "wouldn't" or "10"
+# for "100" is a few characters but the opposite rule.
+NEGATIONS = frozenset({"not", "no", "never", "nor", "neither", "cannot", "without"})
+
+
+def meaning(normal_words: list[str]) -> tuple[list[str], list[str]]:
+    """The words a near match must not change: negations and numbers, in order."""
+    negations = [w for w in normal_words if w in NEGATIONS or w.endswith("n't")]
+    numbers = [w for w in normal_words if any(ch.isdigit() for ch in w)]
+    return negations, numbers
+
+
+# Words are compared by their first letters where their form does not matter, so
+# "registered", "registration" and "register" count as one word.
+STEM = 6
+
+
+def stem(word: str) -> str:
+    return word[:STEM].rstrip("es")

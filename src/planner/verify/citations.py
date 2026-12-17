@@ -15,18 +15,17 @@ from typing import Generic, Literal, TypeVar
 
 from planner.api.schemas import Answer, Citation, NotAllowed, PlanStep
 from planner.docs.index import connect
+from planner.verify.normalize import meaning as meaning_of
 from planner.verify.normalize import source_words, words
+from planner.verify.support import doubts
 
 # Shorter quotes ("the broker shall") match almost anywhere; longer ones stop
 # being quotes and start being copies.
 MIN_QUOTE_WORDS = 6
-MAX_QUOTE_WORDS = 40
+MAX_QUOTE_WORDS = 50
 # A retyped quote this close to the page is the page; it is replaced by the
 # page's own words so returned quotes are always verbatim.
 FUZZY_MIN = 0.95
-# A near match may fix spelling, never meaning: "would" for "wouldn't" or "10"
-# for "100" is a few characters but the opposite rule.
-NEGATIONS = frozenset({"not", "no", "never", "nor", "neither", "cannot", "without"})
 
 Status = Literal[
     "ok",
@@ -101,6 +100,14 @@ class Verifier:
             statuses = dict(db.execute("SELECT file, status FROM documents"))
         return cls(pages, statuses)
 
+    @property
+    def in_force(self) -> frozenset[str]:
+        return frozenset(
+            document
+            for document in self._pages
+            if self._statuses.get(document) != "superseded"
+        )
+
     def check_citation(self, citation: Citation) -> CitationCheck:
         quote = words(citation.quote)
         if len(quote) < MIN_QUOTE_WORDS:
@@ -124,10 +131,12 @@ class Verifier:
                 return CitationCheck("wrong_page", fixed)
         return CitationCheck("not_found", citation)
 
-    def check(self, answer: Answer) -> Verdict:
-        steps = [self._check_item("plan", item, item.step) for item in answer.plan]
+    def check(self, answer: Answer, scenario: str = "") -> Verdict:
+        steps = [
+            self._check_item("plan", item, item.step, scenario) for item in answer.plan
+        ]
         refusals = [
-            self._check_item("not_allowed", item, item.what)
+            self._check_item("not_allowed", item, item.what, scenario)
             for item in answer.not_allowed
         ]
         results: list[_Checked[PlanStep] | _Checked[NotAllowed]] = [*steps, *refusals]
@@ -144,7 +153,11 @@ class Verifier:
         )
 
     def _check_item(
-        self, section: Literal["plan", "not_allowed"], item: Item, text: str
+        self,
+        section: Literal["plan", "not_allowed"],
+        item: Item,
+        text: str,
+        scenario: str,
     ) -> _Checked[Item]:
         checks = [self.check_citation(c) for c in item.citations]
         kept = _unique([c.citation for c in checks if c.usable])
@@ -158,6 +171,8 @@ class Verifier:
             reasons.insert(0, "no citation supports it")
         elif all(self._statuses.get(c.document) == "superseded" for c in kept):
             reasons.insert(0, "it cites only superseded documents")
+        elif unproved := doubts(text, [c.quote for c in kept], scenario):
+            reasons = unproved
         else:
             fixed = item.model_copy(update={"citations": kept})
             return _Checked(fixed, None, len(checks), failed)
@@ -198,7 +213,7 @@ def _fuzzy(page: _Page, quote: list[str]) -> str | None:
     can split or join a word ("tech savvy" for "tech-savvy").
     """
     target = " ".join(quote)
-    meaning = _meaning(quote)
+    meaning = meaning_of(quote)
     best, best_span = 0.0, (0, 0)
     for size in (len(quote) - 1, len(quote), len(quote) + 1):
         for start in range(len(page.pairs) - size + 1):
@@ -210,18 +225,11 @@ def _fuzzy(page: _Page, quote: list[str]) -> str | None:
             ):
                 continue
             ratio = matcher.ratio()
-            if ratio > best and _meaning(window) == meaning:
+            if ratio > best and meaning_of(window) == meaning:
                 best, best_span = ratio, (start, start + size)
     if best < FUZZY_MIN:
         return None
     return " ".join(original for original, _ in page.pairs[best_span[0] : best_span[1]])
-
-
-def _meaning(normal_words: list[str]) -> tuple[list[str], list[str]]:
-    """The words a near match must not change: negations and numbers, in order."""
-    negations = [w for w in normal_words if w in NEGATIONS or w.endswith("n't")]
-    numbers = [w for w in normal_words if any(ch.isdigit() for ch in w)]
-    return negations, numbers
 
 
 def _unique(citations: list[Citation]) -> list[Citation]:

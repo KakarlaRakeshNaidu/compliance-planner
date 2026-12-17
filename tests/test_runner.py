@@ -100,7 +100,7 @@ class Stack:
         )
         self.evaluator = Evaluator(
             planner,
-            Judge.load(router, PROMPTS),
+            Judge.load(router, PROMPTS, verifier),
             verifier,
             self.ledger,
             request_cap_usd=1.0,
@@ -131,12 +131,12 @@ async def test_a_run_scores_every_answer_and_keeps_the_judge_apart(index: Path) 
 
 @pytest.mark.anyio
 async def test_a_spent_budget_stops_the_run_and_keeps_what_it_has(index: Path) -> None:  # noqa: F811
-    stack = Stack(index, total_usd=0.01)
+    stack = Stack(index, total_usd=0.03)
     run = await stack.evaluator.run([scenario(f"s{n}") for n in range(1, 30)])
 
     assert not run.complete and "budget" in (run.stopped_because or "")
     assert 0 < len(run.results) < 29
-    assert stack.ledger.spent_usd <= 0.01
+    assert stack.ledger.spent_usd <= 0.03
 
 
 @pytest.mark.anyio
@@ -193,6 +193,7 @@ async def test_reports_carry_the_four_measures_and_each_answer(index: Path) -> N
 
     assert set(data["measures"]) == {
         "accuracy",
+        "accuracy_expected_documents_only",
         "hallucination_rate",
         "cost_per_answer_usd",
         "p50_latency_ms",
