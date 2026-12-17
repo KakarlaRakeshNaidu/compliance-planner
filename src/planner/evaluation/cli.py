@@ -25,7 +25,7 @@ from planner.docs.embed import load_embedder
 from planner.docs.retrieve import IndexMissing, Retriever
 from planner.evaluation.gold import GoldError, Scenario, load_scenarios
 from planner.evaluation.judge import Judge
-from planner.evaluation.report import run_json, write_reports
+from planner.evaluation.report import report_path, run_json, write_reports
 from planner.evaluation.runner import Evaluator, EvalRun, measured_routing
 from planner.llm.cache import CallCache
 from planner.llm.ledger import Ledger
@@ -150,12 +150,23 @@ async def evaluate(
         "new_spend_usd": round(ledger.spent_usd, 6),
     }
     cache.close()
-    markdown = write_reports(run_json(run, about), args.out)
+    out = report_path(args.out, run.complete)
+    markdown = write_reports(run_json(run, about), out)
     log.info(
         "reports written",
-        extra={"fields": {"json": str(args.out), "markdown": str(markdown)}},
+        extra={"fields": {"json": str(out), "markdown": str(markdown)}},
     )
     return run
+
+
+def summary_line(run: EvalRun) -> str:
+    summary = run.summary()
+    return (
+        f"accuracy {summary.accuracy:.2f} | hallucination rate {summary.hallucination_rate:.2f} | "
+        f"cost per answer ${summary.cost_per_answer_usd:.5f} | "
+        f"latency p50 {summary.p50_latency_ms / 1000:.1f} s, p95 {summary.p95_latency_ms / 1000:.1f} s | "
+        f"judge ${run.judge_cost_usd:.5f}"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -173,17 +184,20 @@ def main(argv: list[str] | None = None) -> int:
     except (ConfigError, GoldError, IndexMissing) as error:
         print(f"evaluate: {error}", file=sys.stderr)
         return 2
-    summary = run.summary()
+    if run.complete:
+        print(summary_line(run))
+        return 0
     print(
-        f"accuracy {summary.accuracy:.2f} | hallucination rate {summary.hallucination_rate:.2f} | "
-        f"cost per answer ${summary.cost_per_answer_usd:.5f} | "
-        f"latency p50 {summary.p50_latency_ms / 1000:.1f} s, p95 {summary.p95_latency_ms / 1000:.1f} s | "
-        f"judge ${run.judge_cost_usd:.5f}"
+        f"stopped early: {run.stopped_because}. Run again to resume.",
+        file=sys.stderr,
     )
-    if not run.complete:
+    if run.results:
         print(
-            f"stopped early: {run.stopped_because}. Run again to resume.",
-            file=sys.stderr,
+            f"partial, {len(run.results)} answers: {summary_line(run)}", file=sys.stderr
         )
-        return INCOMPLETE
-    return 0
+    print(
+        f"this run's report is in {report_path(args.out, complete=False)}; "
+        f"{args.out} was left as it was",
+        file=sys.stderr,
+    )
+    return INCOMPLETE

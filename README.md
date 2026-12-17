@@ -245,17 +245,25 @@ The judge never drafts while another model can, because it would be grading its 
 | 3 | A daily limit stopped a run and nothing else met the bar. Run it again later to resume. |
 | 4 | Nothing could run within the budget. |
 
+With exit code 3 or 4 the run's table goes to `reports/optimize.partial.csv` and `.md`, and the committed reports and `selected.yaml` are left as they were.
+
 > [!WARNING]
-> On free tiers a full search from an empty cache takes more than a day of quota. To see it work quickly, add `--max-calls 20`.
+> On free tiers a full search from an empty cache takes more than a day of quota. `--max-calls` counts up to 4 calls per scenario, so a cap below 24 cannot run even one 6-scenario screen.
 
 ## Evaluation and results
 
 ```bash
 .venv/bin/evaluate --eval eval/scenarios.jsonl                 # all 29 scenarios
-.venv/bin/evaluate --eval eval/scenarios.jsonl --only s01,s08  # some of them
+.venv/bin/evaluate --eval eval/scenarios.jsonl --only s01,s08 --out /tmp/sample.json  # some of them, without replacing reports/
 ```
 
 `eval/scenarios.jsonl` has 29 scenarios: the assignment's 3 examples, 10 about forbidden things, 5 the documents do not settle, 5 about amended documents and 6 asking for a plan. Each lists the key points a correct answer must contain, with the supporting page and quote, and code checks every quote against the documents. A judge model scores each answer. [eval/README.md](eval/README.md) has the details.
+
+| Exit code | Meaning |
+| :---: | --- |
+| 0 | Every scenario answered and scored, and the reports written. |
+| 2 | Configuration or argument error. |
+| 3 | A daily limit or the budget stopped the run. Run it again later to resume from the cache. The partial report goes to `reports/evaluate.partial.json` and `.md`, and the last full report is kept. |
 
 | Measure | Meaning |
 | --- | --- |
@@ -264,20 +272,20 @@ The judge never drafts while another model can, because it would be grading its 
 | Cost per answer | Pipeline cost at list prices, not counting the judge. |
 | Latency | p50 and p95 answer time, not counting time spent waiting for free-tier limits. |
 
-Results for the chosen models on all 29 scenarios (`reports/evaluate.md`):
+Results for the chosen models on all 29 scenarios (`reports/evaluate.md`; strict accuracy is `accuracy_expected_documents_only` in `reports/evaluate.json`):
 
 | Accuracy | Strict accuracy | Hallucination rate | Cost per answer | p50 / p95 |
 | :---: | :---: | :---: | :---: | :---: |
 | 0.94 (77 of 82 points) | 0.88 | 0.03 (7 of 256 claims) | $0.00216 | 3.3 s / 5.7 s |
 
-Strict accuracy counts only the documents the gold set names. By kind: the brief's examples 16 of 16, not allowed 22 of 22, not settled 15 of 16, amended documents 8 of 11, plans 16 of 17. The previous version of the service scored 0.51 and 0.20 on the same set.
+Strict accuracy counts only the documents the gold set names. By kind: the brief's examples 16 of 16, not allowed 22 of 22, not settled 15 of 16, amended documents 8 of 11, plans 16 of 17. The previous version of the service scored 0.51 and 0.20 on the same scenarios (81 key points then, 82 now).
 
 The model search (`reports/optimize.md`):
 
 | Stage | Scenarios | Analyze | Draft | Accuracy | Hallucination | Cost per answer | p50 / p95 | Status |
 | --- | :---: | --- | --- | :---: | :---: | :---: | :---: | --- |
 | screen | 6 | large | medium |  |  |  |  | stopped at the judge's daily limit |
-| screen | 6 | small-fast | medium | 0.91 | 0.00 | $0.00216 | 3.1 s / 5.6 s | ran |
+| screen | 6 | small-fast | medium | 0.91 | 0.00 | $0.00217 | 3.1 s / 5.6 s | ran |
 | screen | 6 | medium | medium |  |  |  |  | stopped at medium's daily limit |
 | screen | 6 | large | small-fast | 0.77 | 0.07 | $0.00178 | 2.6 s / 6.2 s | ran |
 | full | 29 | small-fast | medium | 0.94 | 0.03 | $0.00216 | 3.3 s / 5.6 s | ran |

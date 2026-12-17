@@ -117,13 +117,13 @@ class BudgetGuard:
         remaining = self.ledger.remaining_usd
         if estimate > remaining:
             return estimate, (
-                f"skipped: estimated ${estimate:.4f} is more than the "
+                f"estimated ${estimate:.4f} is more than the "
                 f"${remaining:.4f} left in the budget"
             )
         needed = n_scenarios * CALLS_PER_ANSWER
         if self.calls_made() + needed > self.max_calls:
             return estimate, (
-                f"skipped: up to {needed} more calls would pass the cap of "
+                f"up to {needed} more calls would pass the cap of "
                 f"{self.max_calls} ({self.calls_made()} made)"
             )
         return estimate, None

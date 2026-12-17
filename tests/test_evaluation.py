@@ -237,3 +237,35 @@ def test_an_open_question_may_cite_the_superseded_side_of_a_change(
 ) -> None:
     scenario = gold("open_questions", document=OLD, page=1)
     assert checker.problems([scenario]) == []
+
+
+def test_a_run_that_stops_early_writes_beside_the_last_report() -> None:
+    from planner.evaluation.report import report_path
+
+    out = Path("reports/evaluate.json")
+    assert report_path(out, complete=True) == out
+    assert report_path(out, complete=False) == Path("reports/evaluate.partial.json")
+    assert (
+        report_path(Path("reports/optimize.csv"), False).name == "optimize.partial.csv"
+    )
+
+
+def test_a_stopped_evaluation_prints_no_scores_and_keeps_the_report(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from planner.evaluation import cli
+    from planner.evaluation.runner import EvalRun
+
+    async def stopped(*_: object) -> EvalRun:
+        return EvalRun(stopped_because="daily limit")
+
+    monkeypatch.setattr(cli, "evaluate", stopped)
+    code = cli.main(["--eval", "eval/scenarios.jsonl", "--out", "reports/x.json"])
+    printed = capsys.readouterr()
+    assert code == cli.INCOMPLETE
+    assert printed.out == ""
+    assert "stopped early: daily limit" in printed.err
+    assert (
+        "reports/x.partial.json" in printed.err
+        and "reports/x.json was left" in printed.err
+    )

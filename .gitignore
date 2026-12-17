@@ -17,6 +17,7 @@ build/
 .cache/
 data/index/
 data/state/
+reports/*.partial.*
 docker-volumes/
 *.zip
 *.log

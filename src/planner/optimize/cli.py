@@ -29,6 +29,7 @@ from planner.docs.embed import load_embedder
 from planner.docs.retrieve import IndexMissing, Retriever
 from planner.evaluation.gold import GoldError, Scenario, load_scenarios
 from planner.evaluation.judge import JUDGE_REPLY_TOKENS, JUDGE_STEP, Judge
+from planner.evaluation.report import report_path
 from planner.evaluation.runner import EvalRun, Evaluator
 from planner.llm.base import CallRequest, CallResult, Provider
 from planner.llm.cache import CallCache
@@ -235,12 +236,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"optimize: {error}", file=sys.stderr)
         return 2
 
-    write_csv(outcome.trials, args.csv)
-    args.csv.with_suffix(".md").write_text(
+    chose = outcome.stopped_because is None and outcome.chosen is not None
+    csv_path = report_path(args.csv, chose)
+    write_csv(outcome.trials, csv_path)
+    csv_path.with_suffix(".md").write_text(
         markdown(outcome, args.min_quality, judge_id), encoding="utf-8"
     )
     for message in outcome.messages:
         print(message)
+    if not chose:
+        print(
+            f"optimize: this run's table is in {csv_path}; {args.csv} was left as it was",
+            file=sys.stderr,
+        )
     if outcome.stopped_because is not None:
         return INCOMPLETE
     if outcome.chosen is None:

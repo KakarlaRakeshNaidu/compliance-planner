@@ -90,7 +90,7 @@ class OpenGuard:
 
     def check(self, combo: Combo, n_scenarios: int) -> tuple[float, str | None]:
         if (n_scenarios, combo) in self.refuse:
-            return 1.0, "skipped: over budget"
+            return 1.0, "over budget"
         return 0.0, None
 
     def per_answer_usd(self, combo: Combo) -> float:
@@ -186,9 +186,7 @@ async def test_a_run_the_budget_cannot_cover_is_skipped_and_the_search_goes_on()
     outcome = await search(script, guard).run()
 
     skipped = [t for t in outcome.trials if t.status == "skipped"]
-    assert [(t.combo, t.note) for t in skipped] == [
-        (Combo(S, L), "skipped: over budget")
-    ]
+    assert [(t.combo, t.note) for t in skipped] == [(Combo(S, L), "over budget")]
     assert ("screen", Combo(S, L)) not in script.made
     assert outcome.passed and outcome.chosen is not None
     assert outcome.chosen.combo == Combo(L, M)
@@ -320,10 +318,13 @@ def test_the_guard_refuses_runs_past_the_budget_or_the_call_cap() -> None:
     assert estimate == pytest.approx(per_run) and refusal is None
     _, refusal = guard.check(Combo(L, L), 4)
     assert refusal is not None and "left in the budget" in refusal
+    # The trial's status already says "skipped"; the note gives only the reason.
+    assert not refusal.startswith("skipped")
 
     calls[0] = 10 - 2 * CALLS_PER_ANSWER + 1
     _, refusal = guard.check(Combo(S, S), 2)
     assert refusal is not None and "cap of 10" in refusal
+    assert not refusal.startswith("skipped")
 
 
 def test_spent_budget_leaves_less_room() -> None:
@@ -373,7 +374,7 @@ def test_reports_and_selection_are_written(tmp_path) -> None:  # type: ignore[no
     )
     outcome.trials = [
         trial("screen", Combo(L, L), 1.0, n=2),
-        Trial("screen", Combo(M, L), 2, 0.5, "skipped", note="skipped: over budget"),
+        Trial("screen", Combo(M, L), 2, 0.5, "skipped", note="over budget"),
         trial("full", Combo(L, L), 1.0, cost=0.01),
         trial("full", Combo(S, M), 0.8, cost=0.002),
     ]
@@ -393,6 +394,7 @@ def test_reports_and_selection_are_written(tmp_path) -> None:  # type: ignore[no
     )
     text = markdown(outcome, 0.8, L)
     assert "before $0.01000 (baseline), after $0.00200 (chosen)" in text
+    assert "| skipped: over budget |" in text
 
     cost = {"analyze": {S: 0.1, M: 0.2, L: 0.8}, "draft": {S: 0.1, M: 0.2, L: 0.8}}
     selected = tmp_path / "selected.yaml"

@@ -140,6 +140,12 @@ def run_markdown(data: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def report_path(path: Path, complete: bool) -> Path:
+    """Where a run writes: a run that stopped early, or chose nothing, writes
+    `<name>.partial<suffix>` so the last complete report is kept."""
+    return path if complete else path.with_name(f"{path.stem}.partial{path.suffix}")
+
+
 def write_reports(data: dict[str, Any], json_path: Path) -> Path:
     json_path.parent.mkdir(parents=True, exist_ok=True)
     json_path.write_text(
