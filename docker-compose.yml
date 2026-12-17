@@ -10,6 +10,8 @@ services:
     # Paths inside the container. These win over the same names in .env,
     # which holds paths for running on the host.
     environment:
+      # From .env, or from the shell that runs compose.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
       HOST: 0.0.0.0
       PORT: "8000"
       RAW_PATH: data/raw
@@ -22,11 +24,9 @@ services:
       PROMPTS_PATH: prompts
       EMBED_CACHE_PATH: /opt/embed
     volumes:
-      - ./data/raw:/app/data/raw:ro
       - ./config:/app/config
       - ./reports:/app/reports
-      # The index and the spend total survive restarts and rebuilds.
-      - index:/app/data/index
+      # The spend total survives restarts and rebuilds.
       - state:/app/data/state
     healthcheck:
       test:
@@ -36,11 +36,10 @@ services:
         - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)
       interval: 10s
       timeout: 5s
-      # The first start builds the index, which takes a few minutes.
-      start_period: 300s
+      # Longer only when config/ changed and the index has to be rebuilt.
+      start_period: 120s
       retries: 3
     restart: unless-stopped
 
 volumes:
-  index:
   state:

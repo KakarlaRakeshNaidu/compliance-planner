@@ -7,6 +7,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+pytestmark = pytest.mark.skipif(
+    not (ROOT / ".git").exists(), reason="a downloaded copy has no git repository"
+)
 
 
 @pytest.fixture
@@ -33,7 +36,9 @@ def scratch_index(tmp_path: Path) -> dict[str, str]:
         (".env.local", "test only", False),
         (".env.example", "GROQ_API_KEY=\n", True),
         ("notes", "desk-lamp task-list", True),
+        ("notes", "past-risk-and-return-verification-agency", True),
         ("notes", "gsk_" + "a" * 40, False),
+        ("notes", "KEY=sk-" + "a" * 24, False),
         ("example/.env.example", "AIza" + "a" * 35, False),
     ],
 )

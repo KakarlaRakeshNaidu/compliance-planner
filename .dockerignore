@@ -14,7 +14,8 @@ venv
 *.egg-info
 build
 dist
-data
+data/index
+data/state
 reports
 tests
 docker-volumes
