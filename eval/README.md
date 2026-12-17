@@ -30,7 +30,7 @@ What each field means:
 | `key_points[].citations` | The supporting document, page and a verbatim quote. Required for `plan` and `not_allowed` points. An open question may cite the passages that conflict. The first citation is the one the point was written from; any after it are other in-force documents that repeat the same quote word for word, found by code, so an answer citing any of them counts. |
 | `key_points[].absent` | For an open question only: words that appear in no document. This is what "the documents do not say" rests on. |
 
-There are 29 scenarios: 3 brief, 10 not allowed, 5 not settled, 5 amended and 6 plan. The prompts were not tuned on the three brief examples.
+There are 29 scenarios: 3 brief, 10 not allowed, 5 not settled, 5 amended and 6 plan.
 
 ## How the gold was checked
 
@@ -45,7 +45,7 @@ Code cannot tell whether a point is the right reading of the rule. Ten points wh
 
 ## The four measures
 
-- Accuracy. For each key point, the judge model names the answer items that cover it. The point only counts if one of those items is in the right section and cites one of the expected documents, and code checks both. Accuracy is the share of key points covered, and it is the number `optimize --min-quality` is compared with. Open questions have no expected document, so for them being in the right section is enough.
+- Accuracy. For each key point, the judge model names the answer items that cover it. The point only counts if one of those items is in the right section and cites a document in force that states the rule, and code checks both. The documents repeat each other, so any of them may be cited: the expected one, or another whose cited text the judge confirms says the same. `accuracy_expected_documents_only` in the report is the stricter number, for the expected documents alone. Accuracy is the share of key points covered, and it is the number `optimize --min-quality` is compared with. Open questions have no expected document, so for them being in the right section is enough.
 - Hallucination rate. The share of claims (plan steps and not-allowed items) that have no citation, whose quote is not on the cited page (checked by code), or whose quotes the judge says do not support the claim.
 - Cost per answer. The total notional pipeline cost divided by the number of answers. The judge's cost is not included.
 - Latency. p50 is the typical answer time, and p95 is the time that 95 of 100 answers beat, which shows how slow the slow cases are. Time spent waiting for a model's per-minute window is left out, because on a free tier it measures the allowance rather than the model.
@@ -54,5 +54,6 @@ One judge call per answer covers all of that answer's key points and claims. Run
 
 ## Limits
 
+- The prompts, the checks and the obligation register were improved while looking at results on this set, including the three examples. Scores on unseen scenarios will be lower.
 - The optimizer chooses models on this same set and reports results on it, so its numbers are probably somewhat better than it would get on new scenarios.
 - A scenario can be answered well with points the gold does not list, because accuracy only measures coverage of the listed points.
