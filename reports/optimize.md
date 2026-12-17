@@ -2,21 +2,19 @@
 
 Bar: accuracy 0.80. Baseline: analyze=large draft=medium. Judge: large (not searched).
 
-- the baseline (analyze=large draft=medium) misses the bar on the screen: accuracy 0.38 < 0.80
-- no model came within 0.05 of the bar on the screen
-- nothing met --min-quality 0.80; best found: analyze=small-fast draft=medium with accuracy 0.51 on 29 scenarios
+- comparison runs skipped (--no-compare); before is the baseline on the screening scenarios, if it finished there
+- 2 runs stopped at a quota: judge on s25: step 'judge': every model failed (large) [provider returned 429: Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_***` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198159, Requested 3465. Please try]. Run the same command again later to finish them from the cache.
 
 Chosen: **analyze=small-fast draft=medium** (repair uses the draft model).
 
-Cost per answer on the full set: before $0.00303 (baseline), after $0.00292 (chosen).
+Cost per answer on the full set: before not measured (baseline), after not measured (chosen).
 
 | Stage | Scenarios | Analyze | Draft | Accuracy | Hallucination | Cost/answer | p50 | p95 | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| screen | 6 | large | medium | 0.38 | 0.22 | $0.00346 | 7.0 s | 31.2 s | ran |
-| screen | 6 | small-fast | medium | 0.48 | 0.27 | $0.00311 | 6.9 s | 12.3 s | ran |
-| screen | 6 | medium | medium | 0.43 | 0.14 | $0.00316 | 7.2 s | 12.4 s | ran |
-| screen | 6 | large | small-fast | 0.29 | 0.39 | $0.00184 | 4.6 s | 31.4 s | ran |
-| full | 29 | large | medium | 0.51 | 0.17 | $0.00303 | 4.6 s | 28.9 s | ran |
-| full | 29 | small-fast | medium | 0.51 | 0.21 | $0.00292 | 6.0 s | 9.5 s | ran: best on the screen |
+| screen | 6 | large | medium |  |  |  |  |  | stopped: judge on s25: step 'judge': every model failed (large) [provider returned 429: Rate limit reached for model `qwen/qwen3.8-27b` in organization `org_***` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198159, Requested 3465. Please try] |
+| screen | 6 | small-fast | medium | 0.91 | 0.00 | $0.00217 | 3.1 s | 5.6 s | ran |
+| screen | 6 | medium | medium |  |  |  |  |  | stopped: s01: step 'draft': every model failed (medium) [provider returned 429: Rate limit reached for model `openai/gpt-oss-120b` in organization `org_***` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 198563, Requested 4091. Please ] |
+| screen | 6 | large | small-fast | 0.77 | 0.07 | $0.00178 | 2.6 s | 6.2 s | ran |
+| full | 29 | small-fast | medium | 0.94 | 0.03 | $0.00216 | 3.3 s | 5.6 s | ran |
 
 Accuracy and the other measures are defined in eval/README.md. The search selects on the same scenarios it reports on, so these numbers are likely a little better than on new scenarios.
