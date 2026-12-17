@@ -450,3 +450,23 @@ async def test_a_model_is_searched_only_on_steps_whose_output_it_can_give() -> N
 
     with pytest.raises(ConfigError):
         search(script, models=[output_capped(LARGE, 1000)])
+
+
+@pytest.mark.anyio
+async def test_comparison_runs_can_be_skipped() -> None:
+    script = Script({Combo(L, L): (1.0, 1.0), Combo(L, S): (1.0, 1.0)})
+    searcher = Search(
+        MODELS,
+        SCREEN,
+        FULL,
+        bar=0.8,
+        margin=0.1,
+        run=script,
+        guard=OpenGuard(),
+        compare=False,
+    )
+    outcome = await searcher.run()
+    assert outcome.passed
+    assert [made for made in script.made if made[0] == "full"] == [
+        ("full", Combo(L, S))
+    ]

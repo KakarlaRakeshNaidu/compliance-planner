@@ -131,6 +131,7 @@ class Search:
         run: RunFn,
         guard: Guard,
         judge_id: str = "",
+        compare: bool = True,
     ) -> None:
         self.models = list(models)
         self.capable = {step: capable(models, step) for step in SEARCHED}
@@ -146,6 +147,7 @@ class Search:
         self.margin = margin
         self.run_fn = run
         self.guard = guard
+        self.compare = compare
 
     async def run(self) -> Outcome:
         outcome = Outcome(
@@ -216,6 +218,12 @@ class Search:
             )
             if trial.meets(self.bar):
                 outcome.chosen, outcome.passed = trial, True
+                if not self.compare:
+                    outcome.messages.append(
+                        "comparison runs skipped (--no-compare); before is the baseline "
+                        "on the screening scenarios, if it finished there"
+                    )
+                    return
                 await self._compare(outcome, candidates[position + 1 : position + 2])
                 return
 

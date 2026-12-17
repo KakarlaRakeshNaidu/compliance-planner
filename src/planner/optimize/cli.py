@@ -81,6 +81,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="forget what earlier optimize runs spent",
     )
+    parser.add_argument(
+        "--no-compare",
+        action="store_true",
+        help="skip the baseline and runner-up full runs once a choice is made",
+    )
     parser.add_argument("--csv", type=Path, default=Path("reports/optimize.csv"))
     args = parser.parse_args(argv)
     if not 0 < args.min_quality <= 1:
@@ -205,6 +210,7 @@ async def optimize(
             run=run,
             guard=guard,
             judge_id=judge_id,
+            compare=not args.no_compare,
         )
         outcome = await search.run()
     cache.close()
